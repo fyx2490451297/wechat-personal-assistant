@@ -22,11 +22,20 @@ switch (process.argv[2]) {
   }
   case 'channel': {
     const accounts = data.channelAccounts?.['openclaw-weixin'];
-    requireState(Array.isArray(accounts) && accounts.length === 1 &&
-      accounts[0].running === true && accounts[0].configured !== false &&
-      accounts[0].enabled !== false && accounts[0].connected !== false &&
-      !accounts[0].lastError, 'Expected one running Weixin account. Inspect channels status.');
-    console.log('Weixin account running.');
+    const fs = require('node:fs');
+    const root = require('node:os').homedir() + '/.openclaw/family/members.json';
+    const registered = fs.existsSync(root)
+      ? JSON.parse(fs.readFileSync(root, 'utf8')).filter(r => r.state === 'active') : null;
+    const ids = new Set(accounts?.map(a => a.accountId));
+    requireState(Array.isArray(accounts) && accounts.length > 0 &&
+      accounts.every(a => a.running === true && a.configured !== false &&
+        a.enabled !== false && a.connected !== false && !a.lastError) &&
+      (registered ? registered.length === accounts.length &&
+        ids.size === accounts.length && registered.every(r => r.account && ids.has(r.account)) &&
+        new Set(registered.map(r => r.agent)).size === accounts.length &&
+        new Set(registered.map(r => r.account)).size === accounts.length
+        : accounts.length === 1), 'Expected all enrolled Weixin accounts online.');
+    console.log('Weixin accounts running: ' + accounts.length);
     break;
   }
   default: process.exit(2);

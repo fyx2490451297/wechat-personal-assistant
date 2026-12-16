@@ -1,14 +1,12 @@
 # WeChat Personal Assistant
 
-面向 Raspberry Pi 5 的私人微信助手。v0.1.0 开发目标是通过腾讯微信插件与 OpenClaw 使用 ChatGPT 订阅完成对话。树莓派实机验收待完成。饮食、库存、收支和 Notion 写入留在后续版本。
+面向 Raspberry Pi 5 的家庭微信助手。v0.1.0 接入腾讯微信插件及 ChatGPT，v0.2.0 支持 [Notion 菜单查询](menu/README.md)，v0.3.0 增加 [家庭成员绑定、私聊隔离和验收](docs/family.md)。多成员实机验收需要家人本人扫码。库存、饮食记账和收支写入尚未开放。
 
 ## 快速开始
 
-在 64 位 Raspberry Pi OS 的独立普通用户下运行。请先安装 ARM64 Node.js 24 LTS（至少 24.16.0）、npm、Git 和 util-linux，确保用户级 systemd 正常。不要使用 Jenkins 服务账号。
+在 64 位 Raspberry Pi OS 的独立普通用户下运行。请先安装 ARM64 Node.js 24 LTS（至少 24.16.0）、npm、Git 和 util-linux，确保用户级 systemd 正常。不要使用 Jenkins 服务账号。请在包含本版本的项目根目录运行以下命令。
 
 ```bash
-git clone -b feature/openclaw-bringup https://github.com/fyx2490451297/wechat-personal-assistant.git
-cd wechat-personal-assistant
 export PATH="$HOME/.local/bin:$PATH"
 bash scripts/setup.sh --dry-run
 ```

@@ -48,6 +48,9 @@ check_gateway() {
 }
 check_channel() {
   openclaw channels status --probe --json | node scripts/check-status.cjs channel
+  if [[ -f $HOME/.openclaw/family/members.json ]]; then
+    node family/manage.mjs status
+  fi
 }
 if [[ $mode == --status ]]; then
   check_core

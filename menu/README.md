@@ -19,6 +19,8 @@ systemctl show wechat-menu.service -p Result -p ConditionResult
 
 ## 插件与验证
 
+v0.3.0 起先按[家庭成员部署说明](../docs/family.md)完成 prepare，再安装当前插件。缺少成员登记或私聊路由不匹配时拒绝访问。
+
 在服务账户下从仓库根目录执行。更新前核对本地插件源码。插件在 reply_dispatch 处理查询，校验渠道和已绑定用户，不向模型提供通用 Notion 工具。普通聊天继续沿用原来的模型。
 
 ```sh
