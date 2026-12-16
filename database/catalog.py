@@ -81,13 +81,13 @@ def extract(details, profiles):
     return result, names
 
 
-def install(c, rows, names):
+def install(c, rows, names, release=RELEASE, url=URL, digests=DIGESTS, extra=()):
     c.execute('SELECT pg_advisory_xact_lock(510053)')
     c.execute('INSERT INTO hub.food_release(release,source_url,details_sha256,profiles_sha256) '
-              'VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING', (RELEASE, URL, *DIGESTS))
+              'VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING', (release, url, *digests))
     require(c.execute('SELECT source_url,details_sha256,profiles_sha256 FROM hub.food_release '
-                      'WHERE release=%s', (RELEASE,)).fetchone() == (URL, *DIGESTS), 'Release drift')
-    for table, data in [('food_reference', rows), ('food_name', names)]:
+                      'WHERE release=%s', (release,)).fetchone() == (url, *digests), 'Release drift')
+    for table, data in [('food_reference', rows), ('food_name', names), *extra]:
         c.execute(f'CREATE TEMP TABLE incoming (LIKE hub.{table}) ON COMMIT DROP')
         with c.cursor().copy('COPY incoming FROM STDIN') as copy:
             for row in data:
@@ -96,7 +96,7 @@ def install(c, rows, names):
         for left, right in [('incoming', 'hub.' + table), ('hub.' + table, 'incoming')]:
             require(c.execute(f'SELECT * FROM {left} WHERE release=%s EXCEPT ALL '
                               f'SELECT * FROM {right} WHERE release=%s LIMIT 1',
-                              (RELEASE, RELEASE)).fetchone() is None, 'Data drift: ' + table)
+                              (release, release)).fetchone() is None, 'Data drift: ' + table)
         c.execute('DROP TABLE pg_temp.incoming')
 
 

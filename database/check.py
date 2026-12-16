@@ -41,6 +41,19 @@ with engine.connect() as c:
         assert food('食用油',100) is None and food('坚果',100) is None
         assert food('鸡蛋',None) is None and food('鸡蛋',-1) is None
         assert run("SELECT count(*) FROM hub.stock_food").scalar_one()==run("SELECT count(*) FROM hub.ingredient").scalar_one()
+    reject("UPDATE hub.food_page SET reported_cho_g=0 WHERE false",'42501')
+    if run("SELECT count(*) FROM hub.food_page").scalar_one():
+        assert run("SELECT count(*) FROM hub.food_page").scalar_one()==61
+        assert run("SELECT count(*) FROM hub.food_lookup").scalar_one()==298
+        assert food('土豆',100)==food('洋芋',100)
+        assert food('大米',100).food_key=='CN280'
+        assert food('鲜香菇',100).food_key!=food('干香菇',100).food_key
+        assert food('木耳',100) is None and food('香菇',100) is None
+        assert food('鸡爪',100).available_carbs_g is None
+        assert food('鸡爪',100).fibre_g is None
+        assert run("SELECT reported_cho_g=2.7 FROM hub.food_lookup WHERE name='鸡爪'").scalar_one()
+        assert run("SELECT reported_cho_g IS NULL FROM hub.food_lookup WHERE name='草鱼'").scalar_one()
+        assert food('生抽',100).fibre_g is None
     reject("CREATE TABLE hub.blocked(id int)",'42501')
     reject("UPDATE hub.stock_event SET kind='lost' WHERE false",'42501')
     assert run('SELECT count(*) FROM hub.preference').scalar_one()==0
