@@ -1,0 +1,27 @@
+[Unit]
+Description=Shared Notion food inventory for authenticated WeChat members
+After=network-online.target
+ConditionPathExists=/var/lib/menusync/key
+ConditionPathExists=/var/lib/menusync/inventory-source
+
+[Service]
+User=menusync
+Group=wechatbot
+Type=simple
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/wechat-inventory/stock.py
+StateDirectory=wechat-inventory
+StateDirectoryMode=0700
+RuntimeDirectory=wechat-inventory
+RuntimeDirectoryMode=0750
+UMask=0007
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+Restart=on-failure
+RestartSec=4
+
+[Install]
+WantedBy=multi-user.target

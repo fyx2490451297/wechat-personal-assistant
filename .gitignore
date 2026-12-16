@@ -17,3 +17,6 @@ credentials/
 sessions/
 .DS_Store
 .codex/
+
+*.dump
+*.dump.sha256

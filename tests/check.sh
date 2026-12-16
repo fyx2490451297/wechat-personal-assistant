@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-shellcheck scripts/*.sh tests/*.sh tests/deployment/*.sh
+shellcheck database/*.sh database/sync/*.sh scripts/*.sh tests/*.sh tests/deployment/*.sh
 node --check scripts/check-status.cjs
 "${PYTHON:-python3}" - <<'PY'
 import json
@@ -15,6 +15,7 @@ PY
 bats tests/deployment
 markdownlint-cli2 README.md 'docs/*.md'
 
-node --test menu/test.mjs family/test.mjs family/meals.test.mjs
+node --test menu/test.mjs family/test.mjs family/meals.test.mjs inventory/route.test.mjs
 python3 -B menu/test_sync.py
 python3 -B family/test_lifecycle.py
+python3 -B inventory/test_stock.py
