@@ -1,0 +1,18 @@
+[Unit]
+Description=Home AI read-only household dashboard
+Requires=home-ai.socket
+After=postgresql.service home-ai.socket
+
+[Service]
+User=hub_view
+WorkingDirectory=/opt/familyhub/dashboard
+Environment=LC_ALL=C
+Environment=TZ=Asia/Shanghai
+ExecStart=/usr/bin/python3 -B -m uvicorn server:app --fd 3 --no-access-log --no-proxy-headers --ws none
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_UNIX
+Restart=on-failure
