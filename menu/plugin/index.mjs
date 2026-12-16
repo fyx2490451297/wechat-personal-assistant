@@ -1,3 +1,7 @@
+import {meals} from './meals.mjs';
+import {fingerprint} from './members.mjs';
+import {dirname} from 'node:path';
+import {realpathSync} from 'node:fs';
 import {identify,preference} from './members.mjs';
 import {readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
@@ -96,7 +100,29 @@ export default {
           api.logger.warn('family: rejected identity or route');
           reply='身份或会话未通过验证，请联系家庭管理员。';
         }else{
-          reply=preference(root,member,input);
+          const path=msg.MediaPath||msg.MediaPaths?.[0];
+          const type=msg.MediaType||msg.MediaTypes?.[0];
+          const image=path&&type?.startsWith('image/')?async prompt=>{
+            if((msg.MediaPaths?.length||1)>1)throw Error('one photo at a time');
+            const filePath=realpathSync(path);
+            const inbound=join(root,'media','inbound');
+            const folder=dirname(filePath);
+            if(folder!==inbound&&!(dirname(folder)===join(inbound,'openclaw-weixin-quotes')&&
+              folder.endsWith('-'+fingerprint(msg.AccountId).slice(0,16))))throw Error('wrong media owner');
+            const [provider,model]=api.config.agents.defaults.model.primary.split('/');
+            return (await api.runtime.mediaUnderstanding.describeImageFileWithModel({
+              cfg:api.config,agentId:member,filePath,prompt,provider,model,timeoutMs:60000
+            })).text;
+          }:undefined;
+          const estimate=async content=>(await api.runtime.llm.complete({
+            purpose:'personal meal preview',messages:[{role:'user',content}],
+            signal:AbortSignal.timeout(60000)
+          })).text;
+          reply=preference(root,member,input)??meals({
+            root,agent:member,input,image,estimate,mid:msg.MessageSidFull||msg.MessageSid,
+            menu:()=>readJson('/var/lib/wechat-menu/week.json')
+          });
+          if(reply instanceof Promise)return reply.then(send);
           if(!reply&&/菜单|便当|带饭|[早午晚中]餐|[早午晚]饭|吃(什么|啥|哪)|^\/menu/.test(input)){
             reply=query(input,JSON.parse(readFileSync('/var/lib/wechat-menu/week.json','utf8')));
             if(reply) api.logger.info('menu: read-only lookup');

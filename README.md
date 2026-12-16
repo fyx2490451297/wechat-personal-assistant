@@ -1,6 +1,6 @@
 # WeChat Personal Assistant
 
-面向 Raspberry Pi 5 的家庭微信助手。v0.1.0 接入腾讯微信插件及 ChatGPT，v0.2.0 支持 [Notion 菜单查询](menu/README.md)，v0.3.0 增加 [家庭成员绑定、私聊隔离和验收](docs/family.md)。多成员实机验收需要家人本人扫码。库存、饮食记账和收支写入尚未开放。
+面向 Raspberry Pi 5 的家庭微信助手。v0.1.0 接入腾讯微信插件及 ChatGPT，v0.2.0 支持 [Notion 菜单查询](menu/README.md)，v0.3.0 增加 [家庭成员绑定、私聊隔离和验收](docs/family.md)。v0.4.0 支持[个人记餐和营养小计](docs/meals.md)。库存和收支写入尚未开放。
 
 ## 快速开始
 
