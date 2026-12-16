@@ -2,7 +2,7 @@
 
 面向 Raspberry Pi 5 的家庭微信助手。v0.1.0 接入腾讯微信插件及 ChatGPT，v0.2.0 支持 [Notion 菜单查询](menu/README.md)，v0.3.0 增加 [家庭成员绑定、私聊隔离和验收](docs/family.md)。v0.4.0 支持[个人记餐和营养小计](docs/meals.md)。v0.5.0 支持[共享库存和补货](docs/inventory.md)。收支写入尚未开放。 v0.5.1 已提供[数据库部署与恢复](docs/database.md)，v0.5.2 已提供[Notion 单向镜像](docs/notion-import.md)，业务读写仍在原路径。 v0.5.3 增加[标准食材与营养参考库](docs/catalog.md)。 v0.5.3.1 扩充中文食材和中国食物成分表对照。
 
-v0.5.4 支持[微信家庭菜谱与营养换算](docs/recipes.md)。
+v0.5.4 支持[微信家庭菜谱与营养换算](docs/recipes.md)。 v0.5.5 支持按人数预览食材用量、修正实耗并确认扣库存。
 
 ## 快速开始
 

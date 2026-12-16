@@ -48,6 +48,12 @@ with psycopg.connect(dbname=db,host='/var/run/postgresql') as c:
     assert '私人评分' in send('菜谱评分 '+name+' 5 很好',b)
     assert '很好' in send('查询菜谱 '+name,b) and '很好' not in send('菜谱 '+name)
     assert 'F003729' in send('菜谱来源 '+name)
+    plan=reply({'cooking':name},db)
+    assert set(plan)=={'version','vid','portions','items'}
+    assert plan['portions']=='2' and plan['version']==1
+    assert plan['items'][1]['unit']=='枚' and plan['items'][1]['quantity']=='2.000'
+    assert '西红柿' in plan['items'][0]['names']
+    assert '未找到' in reply({'cooking':name+'不存在'},db)
     change='修改菜谱 '+name+'｜步骤 新做法'
     first=token(send(change))
     second=token(send(change,b))

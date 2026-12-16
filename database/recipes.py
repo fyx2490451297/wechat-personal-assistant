@@ -13,7 +13,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 HELP = """家庭菜谱 · 私聊指令
-菜谱列表 / 搜索菜谱 番茄
+菜谱列表 / 搜索菜谱 番茄\n做饭 菜名 2人（预览用量，确认后扣库存）
 菜谱 番茄炒蛋 3人
 创建菜谱 番茄炒蛋｜2人｜番茄300克，鸡蛋100克｜切块；炒蛋；合炒
 修改菜谱 番茄炒蛋｜步骤 切块；炒熟
@@ -275,10 +275,30 @@ def handle(c,agent,mid,text):
     return HELP
 
 
+def cooking_plan(c,name):
+    """Read only. Return weighed purchase quantities, never private notes or ratings."""
+    need(isinstance(name,str) and 0<len(name)<=64,'请填写菜名。')
+    b=find(c,name)
+    need(b,'未找到这道菜，请查「菜谱列表」。')
+    need(b['items'] and b['portions'],
+         '该菜谱还没有完整用量，请先发「修改菜谱 '+name+'｜2人｜食材 …」补齐整锅份数和用量。')
+    items=[]
+    for label,q,u,_,release,key in b['items']:
+        names=[]
+        if key:
+            names=[r[0] for r in c.execute(
+                'SELECT name FROM hub.food_name WHERE release=%s AND food_key=%s ORDER BY name',
+                (release,key))]
+        items.append(dict(label=label,quantity=q,unit=UNITS[u],names=names))
+    return dict(version=b['version'],vid=b['vid'],portions=str(b['portions']),items=items)
+
+
 def reply(data,db='familyhub'):
     try:
         with psycopg.connect(dbname=db,host='/var/run/postgresql',user='hub_app',
                              connect_timeout=3,options='-c statement_timeout=3000') as c:
+            if 'cooking' in data:
+                return cooking_plan(c,data['cooking'])
             return handle(c,data['actor'],data['mid'],data['text'])
     except Invalid as e:
         return str(e)
