@@ -15,6 +15,6 @@ PY
 bats tests/deployment
 markdownlint-cli2 README.md 'docs/*.md'
 
-node --test menu/test.mjs family/test.mjs
+node --test menu/test.mjs family/test.mjs family/meals.test.mjs
 python3 -B menu/test_sync.py
 python3 -B family/test_lifecycle.py

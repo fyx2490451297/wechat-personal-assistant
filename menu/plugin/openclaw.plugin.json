@@ -1,8 +1,8 @@
 {
   "id": "family-menu",
   "name": "Family Menu",
-  "version": "0.3.0",
-  "description": "Member routing guard, private preferences and shared menu",
+  "version": "0.4.0",
+  "description": "Member routing guard, private meals and preferences, shared menu",
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
