@@ -1,3 +1,4 @@
+import {identify,preference} from './members.mjs';
 import {readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
@@ -75,7 +76,7 @@ export default {
     api.on('reply_dispatch',(event,delivery)=>{
       const msg=event.ctx;
       if(msg?.Provider!=='openclaw-weixin'||msg.ChatType!=='direct') return;
-      const ctx={channelId:msg.Provider,accountId:msg.AccountId,senderId:msg.SenderId||msg.From};
+      const root=join(homedir(),'.openclaw');
       const input=msg.RawBody||msg.Body||'';
       const send=text=>{
         if(delivery.abortSignal?.aborted||event.suppressUserDelivery){
@@ -88,22 +89,22 @@ export default {
         delivery.markIdle('menu_lookup');
         return {handled:true,queuedFinal,counts:delivery.dispatcher.getQueuedCounts()};
       };
-      if(!/菜单|便当|带饭|[早午晚中]餐|[早午晚]饭|吃(什么|啥|哪)|^\/menu/.test(input)) return;
       let reply;
-      const read=path=>JSON.parse(readFileSync(path,'utf8'));
       try{
-        if(!/^[\w-]+$/.test(ctx.accountId||'')) throw Error();
-        const account=read(join(homedir(),'.openclaw','openclaw-weixin','accounts',ctx.accountId+'.json'));
-        if(!authorized(event,ctx,account.userId)){
-          api.logger.warn('menu: rejected identity');
-          reply='仅限绑定账号私聊查询菜单。';
-        } else {
-        const text=query(input,read('/var/lib/wechat-menu/week.json'));
-        if(text){api.logger.info('menu: read-only lookup');reply=text;}
+        const member=identify(root,msg,msg.SessionKey||event.sessionKey);
+        if(!member){
+          api.logger.warn('family: rejected identity or route');
+          reply='身份或会话未通过验证，请联系家庭管理员。';
+        }else{
+          reply=preference(root,member,input);
+          if(!reply&&/菜单|便当|带饭|[早午晚中]餐|[早午晚]饭|吃(什么|啥|哪)|^\/menu/.test(input)){
+            reply=query(input,JSON.parse(readFileSync('/var/lib/wechat-menu/week.json','utf8')));
+            if(reply) api.logger.info('menu: read-only lookup');
+          }
         }
       }catch{
-        api.logger.warn('menu: lookup unavailable');
-        reply='菜单暂不可用，请稍后再试。';
+        api.logger.warn('family: lookup unavailable');
+        reply='家庭服务暂不可用，请稍后再试。';
       }
       if(reply) return send(reply);
     });

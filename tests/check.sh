@@ -14,3 +14,7 @@ Draft202012Validator(schema).validate(read("versions.json"))
 PY
 bats tests/deployment
 markdownlint-cli2 README.md 'docs/*.md'
+
+node --test menu/test.mjs family/test.mjs
+python3 -B menu/test_sync.py
+python3 -B family/test_lifecycle.py
