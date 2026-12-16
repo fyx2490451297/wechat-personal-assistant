@@ -37,10 +37,13 @@ with psycopg.connect(dbname=db,host='/var/run/postgresql') as c:
     assert '每份估算' in preview and '少盐' in preview and 'sample.png' in preview,preview
     code=token(preview)
     assert token(send(create,mid='same'))==code
+    assert code in send('查看菜谱草稿')
+    assert code not in send('查看菜谱草稿',b)
     assert '未找到' in send(code,b)
     assert '未找到' in send('菜谱 '+name,b)
     assert '已保存' in send(code)
     assert '未重复' in send(code)
+    assert code not in send('查看菜谱草稿')
     assert name in send('搜索菜谱 '+name,b)
     result=send('菜谱 '+name+' 3人',b)
     assert '番茄450克' in result and '鸡蛋3枚' in result and '可食150克' in result,result

@@ -22,10 +22,10 @@ test('natural text and feedback create only a structured draft with conservative
 });
 
 test('photo requests expire, cancel, and cannot cross members or consume explicit meal photos',async()=>{
-  const image=async()=>'番茄2个，鸡蛋3枚';
+  const image=async()=>JSON.stringify([{...output,source:'番茄2个，鸡蛋3枚'}]);
   assert.match(run('图片导入菜谱'),/2分钟/);
   assert.equal(run('',{actor:'family-01',image}),undefined);
-  assert.deepEqual(JSON.parse(await run('',{image})).origins,['截图识别','截图识别','AI建议']);
+  assert.deepEqual(JSON.parse((await run('',{image})).split('\n')[1]).origins,['截图识别','截图识别','AI建议']);
   assert.equal(run('',{image}),undefined);
   run('导入菜谱',{now:1});
   assert.equal(run('',{image,now:120001}),undefined);
@@ -63,4 +63,34 @@ test('reject empty, malformed, command injection, model nutrition and impossible
 test('preserve oven temperatures and normalize punctuation within a step',()=>{
   const answer=JSON.stringify({...output,steps:['预热至180℃；放入烤盘']});
   assert.ok(structure(answer,'','AI建议').text.endsWith('180°C，放入烤盘'));
+});
+
+import {inboundImage} from '../menu/plugin/index.mjs';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+test('normalized Weixin context and legacy media both resolve one image',()=>{
+  assert.deepEqual(inboundImage({media:[{path:'a.jpg',contentType:'image/*'}]}),{path:'a.jpg',count:1});
+  assert.equal(inboundImage({media:[{kind:'image',path:'a'}]}).path,'a');
+  assert.equal(inboundImage({MediaPath:'b',MediaType:'image/jpeg'}).path,'b');
+  assert.equal(inboundImage({MediaPaths:['c'],MediaTypes:['image/*']}).path,'c');
+  assert.equal(inboundImage({media:[{kind:'audio',path:'d.wav'}]}),undefined);
+});
+
+test('two dishes survive plugin reload and produce independent member drafts',async t=>{
+  const root=mkdtempSync(join(tmpdir(),'recipe-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  run('图片导入菜谱',{root});
+  const {assist:again}=await import('../menu/plugin/recipe-import.mjs?reload');
+  const ids=[];
+  const opts={actor:'main',mid:'test',input:'',root,
+    image:async()=>JSON.stringify(['麻婆豆腐','鱼香肉丝'].map(name=>({...output,name,source:''}))),
+    draft:(actor,mid,text)=>{ids.push(mid);return text;}};
+  assert.equal(again({...opts,actor:'family-01'}),undefined);
+  const reply=await again(opts);
+  assert.match(reply,/麻婆豆腐/);
+  assert.match(reply,/鱼香肉丝/);
+  assert.deepEqual(ids,['test:dish:0','test:dish:1']);
+  assert.equal(again(opts),undefined);
 });

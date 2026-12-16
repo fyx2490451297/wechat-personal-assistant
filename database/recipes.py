@@ -218,6 +218,12 @@ def handle(c,agent,mid,text,origins=None):
     actor=row[0]
     c.execute("SELECT set_config('hub.member_id',%s,true)",(str(actor),))
     c.execute("DELETE FROM hub.recipe_draft WHERE expires<=now()")
+    if q=='查看菜谱草稿':
+        rows=c.execute('''SELECT body,code FROM hub.recipe_draft
+            WHERE member_id=%s AND saved IS NULL AND expires>now()
+            ORDER BY expires DESC LIMIT 4''',(actor,)).fetchall()
+        return '\n\n'.join(show(c,b)+'\n确认菜谱 '+code+' 或 取消菜谱 '+code
+                             for b,code in rows) or '你暂无待确认的菜谱，草稿10分钟后过期。'
     m=re.fullmatch(r'(确认|取消)菜谱\s*(\d{8})',q)
     if m:
         return save(c,actor,m[2],m[1]=='取消')
