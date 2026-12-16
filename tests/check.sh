@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-shellcheck database/*.sh database/sync/*.sh scripts/*.sh tests/*.sh tests/deployment/*.sh
+shellcheck weekly/*.sh dashboard/*.sh database/*.sh database/sync/*.sh scripts/*.sh tests/*.sh tests/deployment/*.sh
 node --check scripts/check-status.cjs
 "${PYTHON:-python3}" - <<'PY'
 import json
@@ -20,3 +20,5 @@ python3 -B menu/test_sync.py
 python3 -B family/test_lifecycle.py
 python3 -B inventory/test_stock.py
 python3 -B inventory/test_planner.py
+node --check weekly/provider.mjs
+python3 -B weekly/test_friday.py

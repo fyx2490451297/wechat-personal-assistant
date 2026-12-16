@@ -1,0 +1,26 @@
+[Unit]
+Description=Generate and archive next week's menu and purchase advice
+Wants=network-online.target wechat-inventory.service familyhub-recipes.service
+After=network-online.target wechat-inventory.service familyhub-recipes.service
+StartLimitIntervalSec=3600
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+User=wechatbot
+Group=wechatbot
+Environment=HOME=/home/wechatbot
+Environment=PATH=/home/wechatbot/.local/bin:/usr/bin:/bin
+Environment=HOME_AI_PUSH=0
+EnvironmentFile=-/etc/home-ai/weekly.conf
+WorkingDirectory=/opt/familyhub/weekly
+ExecStart=/usr/bin/python3 -IB /opt/familyhub/weekly/friday.py --scheduled
+TimeoutStartSec=5min
+Restart=on-failure
+RestartSec=5min
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/home-ai-weekly /home/wechatbot/.openclaw
+UMask=0027

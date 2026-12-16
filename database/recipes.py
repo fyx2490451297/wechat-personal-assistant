@@ -350,7 +350,8 @@ def weekly_source(c,start):
             name='＋'.join(d['name'] for d in pair)
             terms=' '.join(' '.join([d['name'],d.get('note') or '',*d['steps']]) for d in pair)
             cards.append(dict(name=name,terms=terms,packed=packed,order=day))
-    return dict(cards=cards,grid=source[0] if source else None,metadata=metadata,recipes=recipes)
+    return dict(cards=cards,grid=source[0] if source else None,metadata=metadata,recipes=recipes,
+                template=latest[1] if latest else None)
 
 
 def reply(data,db='familyhub'):

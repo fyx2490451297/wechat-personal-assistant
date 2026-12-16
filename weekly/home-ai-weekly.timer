@@ -1,0 +1,11 @@
+[Unit]
+Description=Generate the household plan on Fridays at 12:00 Shanghai time
+
+[Timer]
+OnCalendar=Fri *-*-* 12:00:00 Asia/Shanghai
+Persistent=true
+AccuracySec=1s
+RandomizedDelaySec=0
+
+[Install]
+WantedBy=timers.target

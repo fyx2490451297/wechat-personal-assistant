@@ -141,6 +141,7 @@ async def signin(request, url, now):
     return response
 
 
+app.add_api_route('/api/weeks',server.weeks,methods=['GET'])
 app.add_api_route('/api/home',server.home,methods=['GET'])
 app.add_api_route('/',lambda: server.asset(),methods=['GET'])
 app.add_api_route('/{name}',server.asset,methods=['GET'])

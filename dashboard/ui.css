@@ -749,3 +749,6 @@ input[type=search] {margin:15px 0;width:100%;background:var(--faint);padding:11p
 }
 
 .moptions select {width:auto;max-width:100%}
+
+#pickweek {width:auto;max-width:100%;border:1px solid var(--edge);border-radius:9px;padding:6px;background:var(--paper)}
+.notice.row {flex-wrap:wrap}

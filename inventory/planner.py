@@ -309,22 +309,27 @@ def weekly(inv,text,today,folder=Path('/var/lib/wechat-inventory/plans')):
     except (ValueError,IndexError):
         return '请检查日期和参数。\n'+HELP
     start=cfg['start']
+    data,stock,saved=inputs(inv,start,folder)
+    for key in ('expiry','arrival'):
+        for name in cfg[key]:
+            if name not in stock:
+                return '未找到库存全名：'+name
+    return render(cfg,data,stock,saved)
+
+
+def inputs(inv,start,folder=Path('/var/lib/wechat-inventory/plans')):
     data=source(start)
     stock={}
     for r in inv.api.rows():
         name=r['name']
         if name in stock:
-            return '库存有重名食材，请先核对：'+name
+            raise ValueError('库存有重名食材')
         v=inv.item(r['id'])
         expiry,target=data['metadata'].get(name,(None,None))
         stock[name]=dict(unit=r['unit'],qty=None if r['qty'] is None else D(r['qty'])/1000,
                          floor=D(r['floor'] or 0)/1000,target=D(target or 0),
                          reserved=D(v['reserved'])/1000,incoming=D(v['incoming'])/1000,
                          locked=v['locked'],expiry=date.fromisoformat(expiry) if expiry else None)
-    for key in ('expiry','arrival'):
-        for name in cfg[key]:
-            if name not in stock:
-                return '未找到库存全名：'+name
     path=folder/(str(start)+'.json')
     saved=json.loads(path.read_text()) if path.is_file() else None
-    return render(cfg,data,stock,saved)
+    return data,stock,saved

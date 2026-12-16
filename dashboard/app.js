@@ -3,8 +3,8 @@ const icon = key => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="curr
 const esc = value => String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const pic = c => `<img alt="" src="${c.codePointAt(0)}.webp">`;
 const art = name => pic([['虾','🍤'],['鱼','🐟'],['蛋','🥚'],['米','🍚'],['面','🍜'],['鸡','🍗'],['奶','🥛'],['茄','🍅'],['菇','🍄'],['玉米','🌽'],['菜','🥦']].find(([s])=>name.includes(s))?.[1]||'🥗');
-const nav = ['家庭概览','家庭菜单','食材库存','家庭菜谱','系统监控'];
-const keys = ['layout-dashboard','calendar-days','boxes','utensils','cpu'];
+const nav = ['家庭概览','家庭菜单','食材库存','家庭菜谱','系统监控','周五计划'];
+const keys = ['layout-dashboard','calendar-days','boxes','utensils','cpu','shopping-cart'];
 const unit = u => ({g:'克',ml:'毫升',piece:'个',egg:'枚'})[u];
 const slots = ['早餐','午餐','晚餐','外购拿铁'];
 const stamp = day => day.slice(5).replace('-','/');
@@ -64,6 +64,22 @@ function browse(){
     return card(nav[page],`<input type="search" aria-label="搜索" placeholder="${stock?'搜索食材':'搜索菜名或食材'}" value="${esc(search)}"><div id="results">${matches()}</div>`,
       `<div class="seg">${labels.map((s,i)=>`<button data-tab="${i}" class="${i===filter?'sel':''}">${s}</button>`).join('')}</div>`);
 }
+let weeks=[],weekIndex=0;
+function weekView(){
+    if(!weeks)return card('家庭周计划',empty('暂时读不到周计划，请刷新重试。'));
+    const plan=weeks[weekIndex];
+    if(!plan)return card('家庭周计划',empty('每周五 12:00 生成下周草稿。当前暂无记录。'));
+    const pick='<select id="pickweek" aria-label="选择周计划">'+weeks.map((w,i)=>
+        '<option value="'+i+'" '+(i===weekIndex?'selected':'')+'>'+esc(w.start)+' 至 '+esc(w.end)+'</option>').join('')+'</select>';
+    const header='<div class="notice row"><b>'+esc(plan.mode)+' · '+(plan.preview?'提前预览':'周五草稿')+
+        '</b><span>'+esc(plan.created.slice(0,16).replace('T',' '))+'</span></div>';
+    const lines=rows=>rows.map(text=>'<div class="item">'+esc(text)+'</div>').join('');
+    return header+'<div class="space">'+card('每周菜单',lines(plan.menu),pick)+'</div><div class="space">'+
+        card('采购建议',lines(plan.shopping),'<span class="tag">未下单</span>')+'</div>';
+}
+document.addEventListener('change',e=>{
+    if(e.target.id==='pickweek'){weekIndex=Number(e.target.value);render();}
+});
 function render(){
     const today=page===4?new Date(Date.now()+28800000).toISOString().slice(0,10):data.now.slice(0,10);
     $('aside').innerHTML=`<div class="brand"><div class="logo">${icon('house')}</div>Home AI</div>
@@ -72,8 +88,8 @@ function render(){
     $('main').innerHTML=`<header class="row"><div class="flex"><button class="mobile icon" aria-label="菜单" id="open">${icon('menu')}</button><div><div class="flex"><h1>${nav[page]}</h1><span class="tag">共享只读</span></div><p>${today}　${weekday(today)}</p></div></div>
     <div class="tools"><button class="icon" id="theme" aria-label="切换主题">${icon(document.body.classList.contains('dark')?'sun':'moon')}</button>
     <button class="btn primary" id="refresh" aria-label="刷新">${icon('refresh-cw')}<span>刷新</span></button></div></header>`+
-    [overview,()=>card('按日期查看',meals(),'<small>Notion 排餐计划</small>'),browse,browse,monitor.view][page]()+
-    (page===4?'':`<p class="space muted">菜单与库存同步　${esc(data.sync)}　·　约每 15 分钟同步一次<br>菜谱读取于 ${data.now.slice(11,16)}　·　请在微信中确认修改</p>`);
+    [overview,()=>card('按日期查看',meals(),'<small>Notion 排餐计划</small>'),browse,browse,monitor.view,weekView][page]()+
+    (page===4?'':page===5?empty('周五 12:00 生成 · 计划按生成时的库存试算，购买前请重新核对。'):`<p class="space muted">菜单与库存同步　${esc(data.sync)}　·　约每 15 分钟同步一次<br>菜谱读取于 ${data.now.slice(11,16)}　·　请在微信中确认修改</p>`);
 }
 async function refresh(){
     if(busy)return;
@@ -84,6 +100,11 @@ async function refresh(){
         if(res.status===401)return location.reload();
         if(!res.ok)throw Error();
         data=await res.json();
+        try{
+            const list=await fetch('/api/weeks',{headers:{'X-Home-AI':'dashboard'},signal:AbortSignal.timeout(5000)});
+            if(!list.ok)throw Error();
+            weeks=await list.json();weekIndex=0;
+        }catch{weeks=null;}
         days=[...new Set(data.menu.map(m=>m.day))];
         if(!days.includes(day))day=days.find(d=>d>=data.now.slice(0,10))||days.at(-1);
         render();

@@ -1,6 +1,9 @@
 """Read-only household dashboard behind an SSH-forwarded Unix socket."""
 import datetime as dt
 import subprocess
+import sqlite3
+import json
+from contextlib import closing
 import monitor_api
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -93,3 +96,24 @@ def asset(name: str='index.html'):
 
 
 monitor_api.register(app)
+
+
+@app.get('/api/weeks')
+def weeks(request: Request):
+    monitor_api.require_header(request)
+    root=Path('/var/lib/home-ai-weekly')
+    db=root/'weeks.db'
+    result=[]
+    try:
+        if db.exists():
+            with closing(sqlite3.connect(db.as_uri()+'?mode=ro',uri=True,timeout=2)) as c:
+                result=[json.loads(row[0]) for row in c.execute(
+                    'SELECT body FROM plans ORDER BY start DESC LIMIT 12')]
+        preview=root/'preview.json'
+        if preview.exists():
+            plan=json.loads(preview.read_text())
+            if not result or plan['start']>result[0]['start']:
+                result.insert(0,plan)
+    except (sqlite3.Error,OSError,ValueError):
+        raise HTTPException(503,detail='周计划不可用') from None
+    return result

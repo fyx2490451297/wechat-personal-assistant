@@ -632,7 +632,15 @@ class Handler(socketserver.StreamRequestHandler):
         self.request.settimeout(4)
         try:
             data = json.loads(self.rfile.readline(4096))
-            answer = self.server.inventory.handle(data['actor'],data['mid'],data['text'])
+            if 'friday' in data:
+                start=dt.date.fromisoformat(data['friday'])
+                check(start.weekday()==0,'需要周一')
+                source,stock,saved=PLANNER['inputs'](self.server.inventory,start)
+                for row in stock.values():
+                    row['locked']=bool(row['locked'])
+                answer=json.loads(json.dumps([source,stock,saved],default=str))
+            else:
+                answer = self.server.inventory.handle(data['actor'],data['mid'],data['text'])
         except Reject as exc:
             answer = str(exc)
         except Exception:
