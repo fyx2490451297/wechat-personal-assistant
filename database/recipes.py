@@ -293,10 +293,57 @@ def cooking_plan(c,name):
     return dict(version=b['version'],vid=b['vid'],portions=str(b['portions']),items=items)
 
 
+def weekly_source(c,start):
+    """Public household inputs only. No chat history, member notes or meal records."""
+    need(isinstance(start,str) and re.fullmatch(r'\d{4}-\d\d-\d\d',start),'周一日期无效。')
+    source=c.execute("""SELECT evidence->'grid' FROM hub.notion_active
+                       WHERE entity='week' AND evidence->>'start'=%s""",(start,)).fetchone()
+    dates=c.execute("""SELECT i.name,l.expires_on,i.restock_target FROM hub.ingredient i
+        JOIN hub.stock_lot l ON l.ingredient_id=i.id AND l.lot_key='notion-total'
+        JOIN hub.notion_active a ON a.entity='ingredient' AND a.local_id=i.id""")
+    metadata={n:[str(d) if d else None,str(t) if t is not None else None] for n,d,t in dates}
+    recipes={}
+    for name,version,servings,tags,minutes,pack,label,q,u,g,names,kj,protein,fibre in c.execute("""
+        WITH latest AS (
+            SELECT DISTINCT ON (r.id) r.name,v.* FROM hub.recipe r JOIN hub.recipe_version v ON v.recipe_id=r.id
+            WHERE r.family_owned AND NOT r.retired ORDER BY r.id,v.version DESC)
+        SELECT v.name,v.version,v.servings,v.tags,v.minutes,v.suitable_for_lunchbox,
+               x.label,x.quantity,x.unit,x.edible_g,
+               ARRAY(SELECT n.name FROM hub.food_name n WHERE n.release=x.release AND n.food_key=x.food_key),
+               f.energy_kj,f.protein_g,f.fibre_g
+        FROM latest v JOIN hub.recipe_component x ON x.version_id=v.id
+        LEFT JOIN hub.food_catalog f USING(release,food_key)
+        WHERE v.servings>0 ORDER BY v.name,x.position"""):
+        dish=recipes.setdefault(name,dict(version=version,servings=str(servings),tags=tags or '',
+                              minutes=minutes,pack=pack,items=[]))
+        macros=[str(g*value/100/div/servings) if g is not None and value is not None else None
+                for value,div in [(kj,D('4.184')),(protein,1),(fibre,1)]]
+        dish['items'].append([label,str(q),UNITS[u],names,macros])
+    latest=c.execute("""SELECT evidence->'recipes',evidence->'grid',evidence->'notes'
+                        FROM hub.notion_active WHERE entity='week'
+                        ORDER BY source_edited_at DESC LIMIT 1""").fetchone()
+    cards=[]
+    if latest:
+        dishes,grid,notes=latest
+        slots={r[0]:r[1:] for r in grid[1:]}
+        for idx,pair in dishes.items():
+            day=int(idx)
+            if not pair or day not in range(7):
+                continue
+            packed=(day<4 and any('周二到周五午餐带前晚便当' in note for note in notes)
+                    and slots['午餐'][day+1]==slots['晚餐'][day])
+            name='＋'.join(d['name'] for d in pair)
+            terms=' '.join(' '.join([d['name'],d.get('note') or '',*d['steps']]) for d in pair)
+            cards.append(dict(name=name,terms=terms,packed=packed,order=day))
+    return dict(cards=cards,grid=source[0] if source else None,metadata=metadata,recipes=recipes)
+
+
 def reply(data,db='familyhub'):
     try:
         with psycopg.connect(dbname=db,host='/var/run/postgresql',user='hub_app',
                              connect_timeout=3,options='-c statement_timeout=3000') as c:
+            if 'weekly' in data:
+                return weekly_source(c,data['weekly'])
             if 'cooking' in data:
                 return cooking_plan(c,data['cooking'])
             return handle(c,data['actor'],data['mid'],data['text'])

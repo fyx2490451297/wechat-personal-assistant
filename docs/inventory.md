@@ -17,7 +17,7 @@
 
 ```sh
 sudo install -d -m 755 /usr/local/lib/wechat-inventory
-sudo install -m 644 inventory/stock.py /usr/local/lib/wechat-inventory/
+sudo install -m 644 inventory/stock.py inventory/planner.py /usr/local/lib/wechat-inventory/
 sudo install -m 644 inventory/wechat-inventory.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now wechat-inventory.service

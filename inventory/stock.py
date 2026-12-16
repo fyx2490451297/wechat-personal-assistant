@@ -9,10 +9,13 @@ import secrets
 import socket
 import socketserver
 import sqlite3
+import runpy
 import time
 import unicodedata
 import urllib.request
 import uuid
+
+PLANNER = runpy.run_path(str(Path(__file__).with_name('planner.py')))
 
 ROOT = Path('/var/lib/menusync')
 STATE = Path('/var/lib/wechat-inventory')
@@ -473,6 +476,8 @@ class Inventory:
         if old:
             return '重复消息，未另建草稿。\n'+self.report(old)
         raw=unicodedata.normalize('NFKC',text).strip().rstrip('。?!')
+        if raw.startswith(PLANNER['COMMANDS']):
+            return PLANNER['weekly'](self,raw,dt.date.fromisoformat(today()))
         if q=='做饭帮助':
             return ('做饭 菜名 2人\n核对用量后发「确认库存 编号」。同一天同菜名默认一锅，两人请用相同锅名。'
                     '\n第二锅另加「 #第二锅」。修正示例：做饭 菜名 2人｜1=大米180克｜2=鸡蛋2枚'

@@ -19,3 +19,4 @@ node --test menu/test.mjs family/test.mjs family/meals.test.mjs inventory/route.
 python3 -B menu/test_sync.py
 python3 -B family/test_lifecycle.py
 python3 -B inventory/test_stock.py
+python3 -B inventory/test_planner.py
