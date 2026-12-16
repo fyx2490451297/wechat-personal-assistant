@@ -5,14 +5,14 @@
 原始名称、分类代码、分析部位、未分析部位、取样说明和主要数据生成方法保存在库中。
 Analysed 是主要数据来源，单个字段仍可能由发布方估算或补值。参考值不代表自家食材实测值。
 
-## 本版核对结果
+## AFCD 核对结果
 
 两个工作簿的 1,588 个编号和原名逐一相符。以下编号暂不入库，待发布方澄清。
 
 - F003018、F002513 的分类代码不同。
 - F001972、F009464 的主要数据生成方法不同。
 
-可查询 1,584 条参考记录，其中 36 条有中文标准名，另含 21 个别名。
+可查询 1,584 条参考记录，其中 159 条有中文标准名。
 在 hub.food_catalog 中按 food_key 或 description 搜索其余记录。字段 category 是源表的 AUSNUT 分类代码。
 名称映射在 database/names.txt，每行依次是官方编号、中文标准名和可选别名。
 
@@ -47,4 +47,29 @@ SELECT * FROM hub.food_unit(0.5, '千克');
 SELECT s.name, s.standard_name, s.edible_part, s.derivation
 FROM hub.stock_food s JOIN hub.notion_active a
   ON a.entity='ingredient' AND a.local_id=s.ingredient_id;
+```
+
+## v0.5.3.1 中文扩充
+
+新增[中国食物成分表查询平台](https://nlc.chinanutri.cn/fq/)的 61 条家庭参考记录。
+两个来源共 220 个中文标准名和 78 个别名。中国平台数据仅供非商业家庭使用，网页原件和营养数据不提交到仓库。
+中国平台以采集日标识快照，不推断纸质版次。平台提供的 CHO 放在 reported_cho_g，
+available_carbs_g 留空。食部百分比仅供核对。保留平台的空白、Tr、un 和破折号原文，数值列留空。
+
+使用 database/chinese.txt 的首列编号，在平台逐条查阅并保存对应的 foodinfo/编号.html 文件。
+首次部署可按下面的命令重建，路径为 hub_owner 可读的独立目录。内容变化会拒绝导入，须核对后另建版本。
+中国来源的两个校验值对应名称清单和所用字段的有序摘要，food_page 另存逐页摘要及原始字段。
+合并导入同时复验 AFCD，无须单独执行 catalog.py。
+
+```bash
+sudo bash database/install.sh
+cd /opt/familyhub/db
+sudo bash test_catalog.sh /path/details.xlsx /path/profiles.xlsx /path/cn
+sudo -u hub_owner python3 -IB chinese.py familyhub /path/cn /path/details.xlsx /path/profiles.xlsx
+sudo systemctl start familyhub-backup.service
+```
+
+```sql
+SELECT name, standard_name, description, detail_url, reported_cho_g, available_carbs_g
+FROM hub.food_lookup WHERE name IN ('洋芋','干香菇','鲜香菇','大米');
 ```

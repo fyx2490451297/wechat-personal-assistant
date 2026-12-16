@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[[ $EUID -eq 0 && $# -eq 2 ]]
+[[ $EUID -eq 0 && ( $# -eq 2 || $# -eq 3 ) ]]
 cd /opt/familyhub/db
 db="familyhub_test_$(openssl rand -hex 6)"
 runuser -u postgres -- createdb -T template0 -O hub_owner "$db"
@@ -9,7 +9,11 @@ runuser -u postgres -- psql -Xq -v ON_ERROR_STOP=1 -d "$db" -c "REVOKE ALL ON DA
 runuser -u hub_owner -- env HUB_DB="$db" PYTHONDONTWRITEBYTECODE=1 alembic upgrade head
 for pass in 1 2; do
     echo "AFCD import pass $pass"
-    runuser -u hub_owner -- python3 -IB catalog.py "$db" "$1" "$2"
+    if [[ $# -eq 3 ]]; then
+        runuser -u hub_owner -- python3 -IB chinese.py "$db" "$3" "$1" "$2"
+    else
+        runuser -u hub_owner -- python3 -IB catalog.py "$db" "$1" "$2"
+    fi
 done
 runuser -u hub_owner -- psql -Xq -v ON_ERROR_STOP=1 -d "$db" <<'SQL'
 UPDATE hub.food_reference SET protein_g=NULL WHERE food_key='F009193';
