@@ -1,5 +1,5 @@
 import {readPublic,safeURL,article,clean} from './public-web.mjs';
-import {place,weather} from './weather.mjs';
+import {dialogue,forecast} from './weather-chat.mjs';
 
 const help='私聊试试「上海天气如何」「杭州明天会下雨吗」「联网搜索 上海博物馆」「读取网页 https://example.com」。只发天气问题默认上海。搜索词和城市会交给外部服务，请勿发送个人资料、密钥或私密链接。';
 function field(item,name){
@@ -31,7 +31,7 @@ export function web(member,input,read=readPublic){
   if(/^(联网帮助|搜索帮助|天气帮助|网页帮助)$/.test(q))return help;
   const page=q.match(/^(?:(?:打开|阅读|读取|读|看看|看一下|总结|概括|分析)(?:一下)?(?:这个|这篇)?(?:网页|链接|文章)?[：:\s]*)?(https?:\/\/\S+?)(?:[，,。！\s]*(?:讲了什么|说了什么|写了什么|的内容)?[？?。]?)$/i);
   const search=q.match(/^(?:(?:联网|上网|网上|全网|帮我上网)?(?:搜索|搜一搜|搜搜|搜一下|搜)|(?:联网|上网|网上)(?:查找|查询|查查|查)|查一下|查查)(?:一下)?[：:\s]*(.*)$/);
-  const city=!page&&place(q.replace(/^(联网搜索|搜索|上网查)/,''));
+  const city=!page&&dialogue(member,q.replace(/^(联网搜索|搜索|上网查)/,''));
   if(!page&&!search&&!city)return;
   if(!page&&search&&!city&&/菜单|便当|记餐|家庭|我家|我的|饮食|库存|偏好|采购建议|吃了|晚餐记录/.test(q))return '可能包含家庭数据，未联网。请只发公开搜索词。';
   if(/密码|口令|验证码|家庭看板|登录码|身份证|手机号|住址|密钥|银行卡|库存|饮食记录|家庭菜单|个人偏好|@|1[3-9]\d{9}|(?:sk-|ntn_|Bearer\s)/i.test(q))
@@ -55,7 +55,7 @@ export function web(member,input,read=readPublic){
         }
         return '网页正文摘录（外部内容）\n'+body.slice(0,950)+(body.length>950?'…':'')+'\n来源：'+source;
       }
-      if(city)return await weather(city,q,read);
+      if(city)return await forecast(member,city,read);
       const url='https://cn.bing.com/search?format=rss&q='+encodeURIComponent(search[1]);
       return feed((await read(url,'rss')).text);
     }catch{

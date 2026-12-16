@@ -51,3 +51,21 @@ test('weather city, local day, missing values and stale replies',async()=>{
   data.current.temperature_2m=null;
   await assert.rejects(weather('上海','天气',read,now));
 });
+
+import {locations,dialogue,forecast} from './plugin/weather-chat.mjs';
+test('province and county aliases, ambiguous names and isolated follow-up',async()=>{
+  const idx=locations([['安徽省','宣城市','旌德',30.2881,118.5431],['北京市','北京市','朝阳',40,116],['辽宁省','朝阳市','朝阳',41,120]]);
+  assert.equal(idx.get('安徽旌德')[0].latitude,30.2881);
+  assert.equal(idx.get('安徽宣城旌德')[0].longitude,118.5431);
+  assert.equal(idx.get('朝阳').length,2);
+  const t=Date.parse('2026-12-16T14:05Z');
+  const req=dialogue('a','安徽省宣城市旌德县明天天气怎样',t);
+  assert.equal(req.city,'安徽省宣城市旌德县');
+  await assert.rejects(forecast('a',req,async()=>{throw Error('network');},t));
+  assert.equal(dialogue('a','那后天呢',t+10).city,req.city);
+  assert.equal(dialogue('a','要带伞吗',t+20).when,'明天');
+  assert.equal(dialogue('b','后天呢',t+10),undefined);
+  assert.equal(dialogue('a','后天呢',t+610000),undefined);
+  assert.equal(dialogue('a','今天午餐吃什么',t+30),undefined);
+  assert.equal(dialogue('a','后天呢',t+31),undefined);
+});

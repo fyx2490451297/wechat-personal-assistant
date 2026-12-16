@@ -39,6 +39,8 @@ test('separate direct routes and independent workspaces preserve unrelated bindi
   assert.equal(cfg.plugins.entries.codex.config.appServer.homeScope,'agent');
   assert.equal(cfg.agents.entries['family-01'].workspace,'/test/workspace-family-01');
   assert.equal(cfg.agents.entries.main,undefined);
+  assert.deepEqual(cfg.agents.entries['family-01'].tools.allow,['session_status','household_weather']);
+  assert.deepEqual(plan({},start,'/test').agents.entries['family-01'].tools.allow,['session_status']);
   assert.equal(plan({},start,'/test').bindings.length,1);
   assert.throws(()=>plan({session:{identityLinks:{x:['abc']}}},both,'/test'));
 });

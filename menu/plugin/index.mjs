@@ -1,3 +1,4 @@
+import {registerWeather} from './weather-chat.mjs';
 import {web} from './web.mjs';
 import {dashboard} from './dashboard.mjs';
 import {assist} from './recipe-import.mjs';
@@ -90,6 +91,7 @@ export function inboundImage(msg){
 export default {
   id:'family-menu',name:'Family Menu',
   register(api){
+    registerWeather(api);
     api.logger.info('menu: registering reply_dispatch');
     api.on('reply_dispatch',(event,delivery)=>{
       const msg=event.ctx;

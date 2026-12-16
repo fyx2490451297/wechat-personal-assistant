@@ -13,5 +13,11 @@
     "onChannels": [
       "openclaw-weixin"
     ]
+  },
+  "contracts": {"tools":["household_weather"]},
+  "toolMetadata": {
+    "household_weather": {
+      "optional": true
+    }
   }
 }
