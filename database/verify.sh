@@ -21,4 +21,7 @@ INSERT INTO hub.member(agent) VALUES ('test-'||gen_random_uuid()) RETURNING id A
 INSERT INTO hub.preference(member_id,description) VALUES (:'first','alpha'),(:'second','beta');
 SQL
 runuser -u hub_app -- python3 -I -B /opt/familyhub/db/check.py "$db"
+if [[ $(runuser -u hub_app -- psql -XAt -d "$db" -c "SELECT count(*) FROM hub.food_page") != 0 ]]; then
+    runuser -u hub_app -- python3 -IB test_recipes.py "$db"
+fi
 echo 'Isolated restore and transaction checks passed.'

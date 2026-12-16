@@ -1,3 +1,4 @@
+import {recipes} from './recipes.mjs';
 import {inventory} from './inventory.mjs';
 import {meals} from './meals.mjs';
 import {fingerprint} from './members.mjs';
@@ -119,7 +120,7 @@ export default {
             purpose:'personal meal preview',messages:[{role:'user',content}],
             signal:AbortSignal.timeout(60000)
           })).text;
-          reply=preference(root,member,input)??inventory(member,msg.MessageSidFull||msg.MessageSid,input)??meals({
+          reply=recipes(member,msg.MessageSidFull||msg.MessageSid,input)??preference(root,member,input)??inventory(member,msg.MessageSidFull||msg.MessageSid,input)??meals({
             root,agent:member,input,image,estimate,mid:msg.MessageSidFull||msg.MessageSid,
             menu:()=>readJson('/var/lib/wechat-menu/week.json')
           });
