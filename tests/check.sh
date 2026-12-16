@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+shellcheck scripts/*.sh tests/*.sh tests/deployment/*.sh
+node --check scripts/check-status.cjs
+"${PYTHON:-python3}" - <<'PY'
+import json
+from pathlib import Path
+from jsonschema import Draft202012Validator
+read = lambda name: json.loads(Path("config", name).read_text())
+schema = read("versions.schema.json")
+Draft202012Validator.check_schema(schema)
+Draft202012Validator(schema).validate(read("versions.json"))
+PY
+bats tests/deployment
+markdownlint-cli2 README.md 'docs/*.md'

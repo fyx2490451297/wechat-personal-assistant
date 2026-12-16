@@ -1,0 +1,17 @@
+{
+  "id": "family-menu",
+  "name": "Family Menu",
+  "version": "0.2.0",
+  "description": "Owner-only weekly meal lookup",
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "activation": {
+    "onStartup": true,
+    "onChannels": [
+      "openclaw-weixin"
+    ]
+  }
+}

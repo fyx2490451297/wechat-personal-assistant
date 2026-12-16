@@ -1,0 +1,111 @@
+import {readFileSync} from 'node:fs';
+import {homedir} from 'node:os';
+import {join} from 'node:path';
+
+const DAY=86400000;
+const weekdays='一二三四五六日';
+const iso=t=>new Date(t).toISOString().slice(0,10);
+const short=d=>Number(d.slice(5,7))+'月'+Number(d.slice(8))+'日';
+const mealNames=['早餐','午餐','晚餐'];
+const filters=[/早餐|早饭|早上/,/便当|午饭|午餐|中午|带饭/,/晚餐|晚饭|晚上|今晚/];
+
+export function query(input, data, now=Date.now()){
+  const q=input.normalize('NFKC').replace(/\s/g,'').replaceAll('星期','周').replaceAll('礼拜','周').replaceAll('周天','周日');
+  if(!/菜单|便当|带饭|早餐|中餐|午餐|晚餐|[早午晚]饭|吃(什么|啥|哪)|^\/menu/.test(q)) return;
+  if(/修改|改成|换成|删除|更新|写入|添加|取消|记账|扣减|新增|替换/.test(q)) return '菜单仅供查询，未做任何修改。';
+  const today=Date.parse(iso(now+8*3600000));
+  const first=Date.parse(data.start);
+  const date=q.match(/(?:(\d{4})[-年/.])?(\d{1,2})[月./-](\d{1,2})(?:日|号)?/);
+  const day=q.match(/(\d{1,2})[号日]/);
+  const relative=q.match(/昨天|昨日|今天|今日|明天|明日|后天|今晚|明晚/);
+  const week=q.match(/(下下|下|这|本|上)?周([一二三四五六日])?/);
+  const help='可查 '+data.start+' 至 '+data.end+'。例如「'+short(data.start)+'晚餐吃什么」或「本周菜单」。';
+  let target, all=false;
+  if(date||day){
+    const d=date?[date[1]||data.start.slice(0,4),date[2],date[3]]:[...data.start.slice(0,7).split('-'),day[1]];
+    const key=d.map(x=>x.padStart(2,'0')).join('-');
+    target=Date.parse(key);
+    if(!Number.isFinite(target)||iso(target)!==key) return '日期无效。'+help;
+  } else if(relative){
+    target=today+DAY*({昨天:-1,昨日:-1,今天:0,今日:0,明天:1,明日:1,后天:2,今晚:0,明晚:1})[relative[0]];
+  } else if(week){
+    const shift=({下下:2,下:1,上:-1})[week[1]]||0;
+    target=today+DAY*(shift*7-(new Date(today).getUTCDay()+6)%7+(week[2]?weekdays.indexOf(week[2]):0));
+    all=!week[2];
+  } else if(/菜单|^\/menu/.test(q)){target=first;all=true;}
+  else target=today;
+  const i=(target-first)/DAY;
+  if(!(i>=0&&i<7)) return short(iso(target))+' 未收录。'+help;
+  const wanted=filters.map(r=>r.test(q.replace('中餐','午餐').replace('明晚','晚上')));
+  const meals=mealNames.filter((m,k)=>!wanted.some(Boolean)||wanted[k]);
+  const out=[];
+  for(let j=i;j<(all?7:i+1);j++){
+    const date=iso(first+j*DAY);
+    const lines=[short(date)+' 周'+weekdays[j]];
+    for(const meal of meals){
+      const dish=data.meals[meal][j];
+      lines.push(meal+' · '+dish);
+      if(all||dish==='待定') continue;
+      if(meal==='早餐'&&data.breakfast) lines.push(data.breakfast.replace(/^早餐\s*/,''));
+      const packed=k=>k>=1&&k<=4&&/周二[到至]周五午餐带前晚便当/.test(data.lunch)&&
+        data.meals.午餐[k]===data.meals.晚餐[k-1]&&data.meals.午餐[k]!=='待定';
+      if(meal==='午餐'&&packed(j)){
+        lines.push('便当来自'+short(iso(first+(j-1)*DAY))+'晚餐，同一锅。');
+        const extra=data.lunch.match(/周二[至到]周五午餐另配([^，。]+)/);
+        if(extra) lines.push('另配'+extra[1]+'。');
+      }
+      if(meal==='晚餐'&&packed(j+1)) lines.push('留一份作'+short(iso(first+(j+1)*DAY))+'午餐便当。');
+    }
+    out.push(lines.join('\n'));
+  }
+  const stamp=Date.parse(data.updated);
+  return out.join('\n\n')+'\n来源：Notion 菜单 · '+new Date(stamp+8*3600000).toISOString().slice(0,16).replace('T',' ')+
+    (now-stamp>900000?'（缓存，可能已过期）':'');
+}
+
+export function authorized(event,ctx,owner){
+  const sender=ctx.senderId||event.senderId||ctx.conversationId;
+  return !!owner && !event.isGroup && ctx.channelId==='openclaw-weixin' && sender===owner;
+}
+
+export default {
+  id:'family-menu',name:'Family Menu',
+  register(api){
+    api.logger.info('menu: registering reply_dispatch');
+    api.on('reply_dispatch',(event,delivery)=>{
+      const msg=event.ctx;
+      if(msg?.Provider!=='openclaw-weixin'||msg.ChatType!=='direct') return;
+      const ctx={channelId:msg.Provider,accountId:msg.AccountId,senderId:msg.SenderId||msg.From};
+      const input=msg.RawBody||msg.Body||'';
+      const send=text=>{
+        if(delivery.abortSignal?.aborted||event.suppressUserDelivery){
+          api.logger.warn('menu: delivery suppressed');
+          return {handled:true,queuedFinal:false,counts:delivery.dispatcher.getQueuedCounts()};
+        }
+        const queuedFinal=delivery.dispatcher.sendFinalReply({text});
+        api.logger.info('menu: reply queued='+queuedFinal);
+        delivery.recordProcessed(queuedFinal?'completed':'error',{reason:'menu_lookup'});
+        delivery.markIdle('menu_lookup');
+        return {handled:true,queuedFinal,counts:delivery.dispatcher.getQueuedCounts()};
+      };
+      if(!/菜单|便当|带饭|[早午晚中]餐|[早午晚]饭|吃(什么|啥|哪)|^\/menu/.test(input)) return;
+      let reply;
+      const read=path=>JSON.parse(readFileSync(path,'utf8'));
+      try{
+        if(!/^[\w-]+$/.test(ctx.accountId||'')) throw Error();
+        const account=read(join(homedir(),'.openclaw','openclaw-weixin','accounts',ctx.accountId+'.json'));
+        if(!authorized(event,ctx,account.userId)){
+          api.logger.warn('menu: rejected identity');
+          reply='仅限绑定账号私聊查询菜单。';
+        } else {
+        const text=query(input,read('/var/lib/wechat-menu/week.json'));
+        if(text){api.logger.info('menu: read-only lookup');reply=text;}
+        }
+      }catch{
+        api.logger.warn('menu: lookup unavailable');
+        reply='菜单暂不可用，请稍后再试。';
+      }
+      if(reply) return send(reply);
+    });
+  }
+};

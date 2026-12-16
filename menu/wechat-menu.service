@@ -1,0 +1,16 @@
+[Unit]
+Description=Refresh the read-only menu from Notion
+After=network-online.target
+ConditionPathExists=/var/lib/menusync/key
+
+[Service]
+Type=oneshot
+User=menusync
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/wechat-menu/sync.py
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/wechat-menu
+TimeoutStartSec=65
