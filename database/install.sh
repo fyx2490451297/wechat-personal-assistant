@@ -9,6 +9,9 @@ install -d -m 755 "$target/versions"
 install -d -m 700 -o hub_owner -g hub_owner /var/backups/familyhub
 install -m 644 alembic.ini env.py check.py backup.sh verify.sh script.py.mako "$target/"
 install -m 644 versions/*.py "$target/versions/"
+install -d -m 755 "$target/sync"
+install -m 644 sync/*.py sync/*.sh "$target/sync/"
+install -m 644 sync/familyhub-import.* /etc/systemd/system/
 install -m 644 familyhub-backup.service familyhub-backup.timer /etc/systemd/system/
 cd "$target"
 systemctl daemon-reload
