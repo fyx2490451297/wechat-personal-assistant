@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>登录 · Home AI</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.7 system-ui,sans-serif;color:#153c31;background:#f1f7f4;margin:0;display:grid;min-height:100svh;place-items:center}
+main{width:min(410px,92vw);background:white;border:1px solid #dfebe5;border-radius:24px;padding:32px;box-shadow:0 16px 60px #2045340a}
+b{color:#087953}h1{margin:20px 0 4px;font-size:26px}p{color:#576b64;font-size:15px;margin:0 0 20px}
+input,button{border:1px solid #cfdfd6;font:inherit;border-radius:12px;width:100%;padding:12px}
+input{font-size:21px;letter-spacing:4px;text-align:center}button{background:#087953;color:white;cursor:pointer;font-weight:bold}small{display:block;color:#ac3b12;min-height:28px}
+</style><main><b>⌂　Home AI</b><h1>登录家庭看板</h1>
+<p>在已绑定的微信里私聊机器人，发送「家庭看板」，输入收到的十位登录码。登录码 5 分钟内有效。</p>
+<form method="post" action="/login"><input name="code" aria-label="一次性登录码" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="one-time-code" required>
+<small role="alert"><!--error--></small><button>进入看板</button></form></main></html>

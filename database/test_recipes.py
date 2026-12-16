@@ -37,10 +37,13 @@ with psycopg.connect(dbname=db,host='/var/run/postgresql') as c:
     assert '每份估算' in preview and '少盐' in preview and 'sample.png' in preview,preview
     code=token(preview)
     assert token(send(create,mid='same'))==code
+    assert code in send('查看菜谱草稿')
+    assert code not in send('查看菜谱草稿',b)
     assert '未找到' in send(code,b)
     assert '未找到' in send('菜谱 '+name,b)
     assert '已保存' in send(code)
     assert '未重复' in send(code)
+    assert code not in send('查看菜谱草稿')
     assert name in send('搜索菜谱 '+name,b)
     result=send('菜谱 '+name+' 3人',b)
     assert '番茄450克' in result and '鸡蛋3枚' in result and '可食150克' in result,result
@@ -82,5 +85,19 @@ with psycopg.connect(dbname=db,host='/var/run/postgresql') as c:
         assert 'v1' in send(token(send('修改菜谱 '+n+'｜2人｜食材 鸡蛋100克')))
         assert '家庭 v1' in send('菜谱 '+n,b)
         assert original_row==c.execute('SELECT * FROM hub.recipe_version WHERE id=%s',(vid,)).fetchone()
+    imported=name+'导入'
+    data=dict(actor=a,mid='import',text=f'创建菜谱 {imported}｜2人｜鸡蛋2枚，番茄300克｜切块；炒熟')
+    assert '不匹配' in reply(dict(data,origins=['AI建议']),db)
+    assert '来源无效' in reply(dict(data,text=code,origins=[]),db)
+    preview=reply(dict(data,origins=['截图识别','AI建议']),db)
+    assert '截图识别' in preview and 'AI建议' in preview and '未合计' in preview,preview
+    assert '未找到' in send(token(preview),b)
+    assert '已保存' in send(token(preview))
+    assert '截图识别' in send('菜谱 '+imported,b)
+    send(token(send('修改菜谱 '+imported+'｜步骤 切碎')))
+    assert 'AI建议' in send('菜谱 '+imported)
+    send(token(send('修改菜谱 '+imported+'｜食材 鸡蛋3枚')))
+    assert '用户填写' in send('菜谱 '+imported) and 'AI建议' not in send('菜谱 '+imported)
+    assert 'AI建议' in send('菜谱 '+imported+' v1')
     assert before==counts()
     print('Shared create/edit, confirmation isolation, conflict, history, private ratings, provenance and scaling OK')

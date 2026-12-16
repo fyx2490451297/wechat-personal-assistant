@@ -1,3 +1,5 @@
+import {dashboard} from './dashboard.mjs';
+import {assist} from './recipe-import.mjs';
 import {recipes} from './recipes.mjs';
 import {inventory} from './inventory.mjs';
 import {meals} from './meals.mjs';
@@ -75,6 +77,15 @@ export function authorized(event,ctx,owner){
   return !!owner && !event.isGroup && ctx.channelId==='openclaw-weixin' && sender===owner;
 }
 
+export function inboundImage(msg){
+  // OpenClaw removes legacy MediaPath/MediaType after normalizing channel media.
+  const media=msg.media?.length?msg.media:(msg.MediaPaths?.length?msg.MediaPaths:[msg.MediaPath])
+    .filter(Boolean).map((path,i)=>({path,contentType:msg.MediaTypes?.[i]||msg.MediaType}));
+  const photo=media.find(m=>m.kind==='image'||m.contentType?.startsWith('image/')||
+    ((!m.contentType||m.contentType==='application/octet-stream')&&/\.(?:jpe?g|png|webp)$/i.test(m.path||'')));
+  if(photo)return {path:photo.path,count:media.length};
+}
+
 export default {
   id:'family-menu',name:'Family Menu',
   register(api){
@@ -102,25 +113,25 @@ export default {
           api.logger.warn('family: rejected identity or route');
           reply='身份或会话未通过验证，请联系家庭管理员。';
         }else{
-          const path=msg.MediaPath||msg.MediaPaths?.[0];
-          const type=msg.MediaType||msg.MediaTypes?.[0];
-          const image=path&&type?.startsWith('image/')?async prompt=>{
-            if((msg.MediaPaths?.length||1)>1)throw Error('one photo at a time');
-            const filePath=realpathSync(path);
+          const photo=inboundImage(msg);
+          const image=photo?async prompt=>{
+            if(photo.count!==1)throw Error('one photo at a time');
+            const filePath=realpathSync(photo.path);
             const inbound=join(root,'media','inbound');
             const folder=dirname(filePath);
             if(folder!==inbound&&!(dirname(folder)===join(inbound,'openclaw-weixin-quotes')&&
               folder.endsWith('-'+fingerprint(msg.AccountId).slice(0,16))))throw Error('wrong media owner');
             const [provider,model]=api.config.agents.defaults.model.primary.split('/');
             return (await api.runtime.mediaUnderstanding.describeImageFileWithModel({
-              cfg:api.config,agentId:member,filePath,prompt,provider,model,timeoutMs:60000
+              cfg:api.config,agentId:member,filePath,prompt,provider,model,timeoutMs:90000
             })).text;
           }:undefined;
-          const estimate=async content=>(await api.runtime.llm.complete({
-            purpose:'personal meal preview',messages:[{role:'user',content}],
-            signal:AbortSignal.timeout(60000)
+          const estimate=async (content,purpose='personal meal preview')=>(await api.runtime.llm.complete({
+            purpose,messages:[{role:'user',content}],
+            signal:AbortSignal.timeout(purpose==='family recipe preview'?90000:60000)
           })).text;
-          reply=recipes(member,msg.MessageSidFull||msg.MessageSid,input)??preference(root,member,input)??inventory(member,msg.MessageSidFull||msg.MessageSid,input)??meals({
+          reply=dashboard(member,input)??assist({root,actor:member,mid:msg.MessageSidFull||msg.MessageSid,input,image,
+            complete:content=>estimate(content,'family recipe preview')})??recipes(member,msg.MessageSidFull||msg.MessageSid,input)??preference(root,member,input)??inventory(member,msg.MessageSidFull||msg.MessageSid,input)??meals({
             root,agent:member,input,image,estimate,mid:msg.MessageSidFull||msg.MessageSid,
             menu:()=>readJson('/var/lib/wechat-menu/week.json')
           });

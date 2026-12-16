@@ -1,0 +1,22 @@
+[Unit]
+Description=Dedicated HTTPS cpolar tunnel for the family dashboard
+After=network-online.target home-ai-public.service
+Wants=network-online.target home-ai-public.service
+
+[Service]
+DynamicUser=yes
+RuntimeDirectory=home-ai-tunnel
+RuntimeDirectoryMode=0755
+UMask=0022
+LoadCredential=tunnel.yml:/etc/home-ai/tunnel.yml
+ExecStart=/usr/bin/python3 -IB /opt/familyhub/dashboard/tunnel.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target
