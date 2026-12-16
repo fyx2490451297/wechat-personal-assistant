@@ -1,3 +1,4 @@
+import {web} from './web.mjs';
 import {dashboard} from './dashboard.mjs';
 import {assist} from './recipe-import.mjs';
 import {recipes} from './recipes.mjs';
@@ -130,7 +131,7 @@ export default {
             purpose,messages:[{role:'user',content}],
             signal:AbortSignal.timeout(purpose==='family recipe preview'?90000:60000)
           })).text;
-          reply=dashboard(member,input)??assist({root,actor:member,mid:msg.MessageSidFull||msg.MessageSid,input,image,
+          reply=dashboard(member,input)??(photo?undefined:web(member,input))??assist({root,actor:member,mid:msg.MessageSidFull||msg.MessageSid,input,image,
             complete:content=>estimate(content,'family recipe preview')})??recipes(member,msg.MessageSidFull||msg.MessageSid,input)??preference(root,member,input)??inventory(member,msg.MessageSidFull||msg.MessageSid,input)??meals({
             root,agent:member,input,image,estimate,mid:msg.MessageSidFull||msg.MessageSid,
             menu:()=>readJson('/var/lib/wechat-menu/week.json')
