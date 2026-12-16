@@ -90,7 +90,7 @@ class Tests(unittest.TestCase):
         self.api.data['大米']['floor']=300000
         self.apply('预留大米480克')
         self.assertIn('缺130克',self.send('补货清单'))
-        self.apply('又买了1公斤大米')
+        self.apply('在途1公斤大米')
         self.assertNotIn('缺130克',self.send('补货清单'))
         self.assertEqual(self.api.writes,[])
         self.apply('收货大米500克')
@@ -235,6 +235,75 @@ class Tests(unittest.TestCase):
         with self.assertRaises(Reject):
             self.send(q,'family-01')
         self.assertEqual(self.api.writes,['大米','鸡蛋'])
+
+    def test_stocktake(self):
+        self.assertIn('只校准',self.send('盘点冰箱'))
+        self.apply('盘点冰箱：鸡蛋还剩6个，大米0.5公斤')
+        self.assertEqual(self.api.data['鸡蛋']['qty'],6000)
+        self.assertEqual(self.api.data['大米']['qty'],500000)
+        self.assertEqual(len(self.api.writes),2)
+        self.apply('鸡蛋吃完了')
+        self.assertEqual(self.api.data['鸡蛋']['qty'],0)
+        self.apply('鸡蛋还剩8个')
+        self.assertEqual(self.api.data['鸡蛋']['qty'],8000)
+        for q in ['盘点冰箱 鸡蛋1个、鸡蛋2枚','大米还剩3个','鸡蛋还剩-1个','鸡蛋还剩0.5个','米用完了']:
+            with self.assertRaises(Reject,msg=q):
+                self.send(q)
+        self.assertEqual(len(self.api.writes),4)
+
+    def test_purchase_and_loss(self):
+        for q in ['买了500克大米','又买了大米1斤']:
+            self.assertIn('已到家',self.send(q))
+            self.apply(q)
+        self.assertEqual(self.api.data['大米']['qty'],1650000)
+        self.apply('在途大米1斤')
+        with self.assertRaises(Reject):
+            self.send('买了1斤大米')
+        self.apply('预留鸡蛋4枚')
+        self.apply('今天多用了2个鸡蛋')
+        self.apply('扔掉了1个鸡蛋')
+        self.assertEqual(self.inv.item('鸡蛋')['reserved'],2000)
+        self.assertEqual(self.api.data['鸡蛋']['qty'],5000)
+
+    def test_history(self):
+        self.apply('做饭 晚餐 大米100克、鸡蛋1个')
+        self.apply('今天多用了2个鸡蛋')
+        self.apply('扔掉了1个鸡蛋')
+        for _ in range(7):
+            self.apply('消耗大米1克')
+        h=self.send('查看鸡蛋的消耗记录','family-01')
+        self.assertIn('补扣',h)
+        self.assertIn('做饭',h)
+        self.assertNotIn('报损',h)
+        self.assertNotIn('大米',h)
+        self.assertIn('报损',self.send('鸡蛋库存流水'))
+        self.assertEqual(self.send('白米库存流水').count('[完成]'),6)
+
+    def test_last_by_execution(self):
+        a=self.draft('今天多用了2个鸡蛋')
+        self.apply('消耗大米50克')
+        self.send('确认库存'+a)
+        self.apply('报损大米1克','family-01')
+        self.inv.db.close()
+        self.inv=Inventory(self.path,self.api)
+        undo=self.draft('撤销上次库存操作')
+        self.assertEqual(self.api.data['鸡蛋']['qty'],6000)
+        with self.assertRaises(Reject):
+            self.send('确认库存'+undo,'family-01')
+        self.send('确认库存'+undo)
+        self.assertEqual(self.api.data['鸡蛋']['qty'],8000)
+        self.assertEqual(self.api.data['大米']['qty'],599000)
+        with self.assertRaises(Reject):
+            self.send('撤销上次库存操作')
+
+    def test_last_conflict(self):
+        self.apply('鸡蛋还剩7个')
+        u=self.draft('撤销上次库存操作')
+        self.apply('鸡蛋还剩6个','family-01')
+        self.assertIn('变动',self.send('确认库存'+u))
+        with self.assertRaises(Reject):
+            self.send('撤销上次库存操作')
+        self.assertEqual(self.api.data['鸡蛋']['qty'],6000)
 
     def test_patch_allowlist(self):
         api=Notion.__new__(Notion)

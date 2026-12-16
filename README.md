@@ -9,7 +9,7 @@
 | 查询已有菜单 | 今天晚餐吃什么 | [Notion 菜单](menu/README.md) |
 | 记录自己的饮食 | 记餐帮助 | [个人记餐](docs/meals.md) |
 | 维护家庭菜谱 | 菜谱帮助 | [菜谱与营养](docs/recipes.md) |
-| 核对实存与在途 | 家庭库存 | [库存管理](docs/inventory.md) |
+| 校准实存、核对在途和流水 | 盘点冰箱、鸡蛋库存流水 | [库存管理](docs/inventory.md) |
 | 按人数预览和扣料 | 做饭 菜名 3人 | [做饭确认](docs/recipes.md#按菜谱扣库存) |
 | 规划下周与采购 | 智能排餐、下周采购 | [周计划](docs/planning.md) |
 

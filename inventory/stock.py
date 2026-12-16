@@ -21,12 +21,15 @@ ROOT = Path('/var/lib/menusync')
 STATE = Path('/var/lib/wechat-inventory')
 SOCKET = '/run/wechat-inventory/control'
 HELP = ('按菜谱发「做饭 菜名 2人」，详见「做饭帮助」。\n查「家庭库存」「鸡蛋还有多少」「补货清单」「库存流水」。\n'
+        '「鸡蛋还剩8个」「鸡蛋吃完了」「今天多用了2个鸡蛋」「扔掉了1个鸡蛋」。\n'
+        '「盘点冰箱」「查看鸡蛋消耗记录」「鸡蛋库存流水」「撤销上次库存操作」。\n'
+        '「买了」「又买了」按现货入库，未送达请改发「在途」。\n'
         '发「盘点大米650克」「入库大米1公斤」「消耗鸡蛋2枚」「报损鸡蛋1枚」。\n'
         '「在途鸡蛋10枚」登记未收货，「收货鸡蛋5枚」从在途转入。'
         '「预留大米500克」设总计划量，填0解除。\n'
         '「做饭 晚餐 大米150克、鸡蛋2枚」同一天同锅名只扣一次。'
         '按提示发「确认库存 编号」或「取消库存 编号」。')
-ACTIONS = '盘点|入库|消耗|报损|在途|收货|取消在途|预留|做饭|出库|收到|用掉|用完|买了|又买了|家里还有'
+ACTIONS = '补扣|盘点|入库|消耗|报损|在途|收货|取消在途|预留|做饭|出库|收到|用掉|用完|买了|又买了|家里还有'
 SCALE = {'千克':1000, '公斤':1000, 'kg':1000, '斤':500, '升':1000, 'l':1000}
 BASE = {**dict.fromkeys(('g','克','公斤','千克','kg','斤'),'克'),
         **dict.fromkeys(('毫升','ml','升','l'),'毫升'),'个':'个','枚':'枚'}
@@ -225,6 +228,8 @@ class Inventory:
         CREATE TABLE IF NOT EXISTS event(
           code TEXT PRIMARY KEY,actor TEXT,mid TEXT,created INTEGER,action TEXT,
           pot TEXT,state TEXT,detail TEXT,UNIQUE(actor,mid));
+        CREATE TABLE IF NOT EXISTS execution(
+          code TEXT PRIMARY KEY, started INTEGER);
         CREATE TABLE IF NOT EXISTS item(
           id TEXT PRIMARY KEY,incoming INTEGER DEFAULT 0,reserved INTEGER DEFAULT 0,
           revision INTEGER DEFAULT 0,locked TEXT);
@@ -279,7 +284,7 @@ class Inventory:
                     check(not inc,'有在途数量，请用「收货」或先取消在途，避免重复入库。')
             else:
                 qty -= n
-                if action in ('做饭','消耗'):
+                if action in ('做饭','消耗','补扣'):
                     reserve = max(0,reserve-n)
         check(inc>=0,'在途不足，无在途的现货请用「入库」。')
         check(qty is None or qty>=0,'实存不足，未扣减，请先盘点。')
@@ -316,6 +321,9 @@ class Inventory:
         return not v['locked'] and v['revision']==x['revision'] and self.api.get(r['id'])==r
 
     def save(self, code, state, changes):
+        # Draft order need not match confirmation order. Reconciliation keeps the original order.
+        if state=='执行中':
+            self.db.execute('INSERT OR IGNORE INTO execution VALUES (?,?)',(code,int(time.time())))
         self.db.execute('UPDATE event SET state=?,detail=? WHERE code=?',
                         (state,json.dumps(changes),code))
 
@@ -467,6 +475,40 @@ class Inventory:
         lines.append(self.preview(actor,mid,'做饭 '+title,changes,pot))
         return '\n'.join(lines)
 
+    def recent(self, actor=None):
+        return self.db.execute("""
+            SELECT e.*,coalesce(t.started,e.created) AS stamp
+            FROM event e LEFT JOIN execution t ON e.code=t.code
+            WHERE e.state IN ('完成','部分完成','待核对','执行中')
+              AND (? IS NULL OR e.actor=?)
+            ORDER BY t.rowid DESC,e.rowid DESC""",(actor,actor))
+
+    def history(self, row=None, consumption=False):
+        results=[]
+        for e in self.recent():
+            if row:
+                if consumption and e['action'].split()[0] not in ('做饭','消耗','补扣'):
+                    continue
+                detail=[x for x in json.loads(e['detail']) if x['row']['id']==row['id']
+                        and x['status'] in ('完成','待核对')]
+                if not detail:
+                    continue
+                e=dict(e,detail=json.dumps(detail))
+            stamp=dt.datetime.fromtimestamp(e['stamp'],CN).strftime('%m-%d %H:%M ')
+            results.append(stamp+e['actor']+' '+self.report(e))
+            if len(results)==6:
+                break
+        title='最近6笔消耗原始记录（冲销另见库存流水）' if consumption else '最近6笔库存流水'
+        return title+'\n'+('\n'.join(results) or '暂无记录。')
+
+    def undo_last(self, actor, mid):
+        e=next(self.recent(actor),None)
+        check(e,'没有本人可撤销的库存操作。')
+        check(self.db.execute('SELECT 1 FROM execution WHERE code=?',(e['code'],)).fetchone(),
+              '旧流水没有确认顺序，请用「撤销库存 编号」。')
+        check(not e['action'].startswith('冲销'),'上次操作已是冲销，请按编号选择。')
+        return '撤销本人上次操作 '+e['action']+'\n'+self.undo(actor,mid,e)
+
     def handle(self, actor, mid, text):
         check(re.fullmatch(r'main|family-[a-z0-9]{2,24}',actor) and mid and len(mid)<=256,'缺少成员或消息标识。')
         q = re.sub(r'\s+','',unicodedata.normalize('NFKC',text)).lower().rstrip('。?!')
@@ -491,11 +533,10 @@ class Inventory:
             return self.cook(actor,mid,raw)
         if q=='库存帮助':
             return HELP
-        if q=='库存流水':
-            events = self.db.execute("""SELECT * FROM event WHERE state NOT IN ('草稿','取消','过期','冲突')
-                   ORDER BY rowid DESC LIMIT 6""")
-            return '\n'.join(dt.datetime.fromtimestamp(e['created'],CN).strftime('%m-%d %H:%M ')+
-                             e['actor']+' '+self.report(e) for e in events) or '暂无库存流水。'
+        if q in ('撤销上次库存操作','撤销上一次库存操作','撤销上次库存'):
+            return self.undo_last(actor,mid)
+        if q in ('库存流水','查看库存流水','查询库存流水'):
+            return self.history()
         manual = re.fullmatch(r'保留现存库存[:#]?([a-f0-9]{8})',q)
         if manual:
             e = self.event(manual[1])
@@ -533,6 +574,24 @@ class Inventory:
         if re.match(r'(确认|取消|冲销|撤销|核对)库存',q):
             return '请带上八位库存编号。'
         rows = self.api.rows()
+        history=re.fullmatch(r'(?:查[看询]?)?(.+?)(?:的)?(消耗记录|库存流水|库存记录)',q)
+        if history:
+            return self.history(find(rows,history[1]),history[2]=='消耗记录')
+        if q in ('盘点冰箱','盘点','库存盘点'):
+            return (self.show(rows)+'\n请发「盘点冰箱 鸡蛋8个、大米650克」，每次最多6项。'
+                    '只校准列出的实存，未列出的保持不变。')
+        q=re.sub(r'^盘点冰箱[:]?','盘点',q)
+        q=re.sub(r'^(?:今天)?(?:多用了|多用掉了)','补扣',q)
+        q=re.sub(r'^(?:今天)?(?:扔掉了|扔了|丢掉了|丢了)','报损',q)
+        q=re.sub(r'^今天(?=又?买了)','',q)
+        empty=re.fullmatch(r'(?:家里)?([^,;、\d]+?)(?:吃完了|用完了)',q)
+        if empty:
+            r=find(rows,empty[1])
+            return self.preview(actor,mid,'盘点清零',[self.change(r,0,'盘点')])
+        if not q.startswith('盘点') and re.match(r'^(?:家里)?[^,;、\d]+?还剩\d',q):
+            q='盘点'+re.sub(r'^家里','',q)
+        if q.startswith('盘点'):
+            q=re.sub(r'还剩(?=\d)','',q)
         if q in ('补货','补货清单','需要补货吗','缺什么','需要买什么','下周需要买什么'):
             return self.show(rows,True)
         if q in ('库存','库存查询','家庭库存','查库存','查看库存','查询库存','家里还有什么','家里有什么','食材库存','库存清单'):
@@ -549,7 +608,7 @@ class Inventory:
         check(m,HELP)
         action, body = m.groups()
         action = {'家里还有':'盘点','收到':'入库','出库':'消耗','用掉':'消耗',
-                  '又买了':'在途','买了':'在途'}.get(action,action)
+                  '又买了':'入库','买了':'入库'}.get(action,action)
         check(action!='用完','请使用「盘点食材名0克」明确实存为零。')
         pot = None
         if action=='做饭':
@@ -562,7 +621,10 @@ class Inventory:
         check(1<=len(parts)<=6,'一次最多六项。')
         changes = [self.change(*parse_item(rows,part),action) for part in parts]
         check(len(set(x['row']['id'] for x in changes))==len(changes),'同种食材请合计后再发送。')
-        return self.preview(actor,mid,action,changes,pot)
+        preview=self.preview(actor,mid,action,changes,pot)
+        if q.startswith(('买了','又买了')):
+            return '按已到家入库。未送达请取消并改发「在途」。\n'+preview
+        return preview
 
 
 class Handler(socketserver.StreamRequestHandler):
