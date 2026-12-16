@@ -1,6 +1,6 @@
 {
   "name": "family-menu",
-  "version": "0.5.0",
+  "version": "0.5.4",
   "type": "module",
   "openclaw": {
     "extensions": [
