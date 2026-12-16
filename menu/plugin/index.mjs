@@ -1,3 +1,4 @@
+import {observe,registerWeb,remember} from './chat-web.mjs';
 import {registerWeather} from './weather-chat.mjs';
 import {web} from './web.mjs';
 import {dashboard} from './dashboard.mjs';
@@ -92,6 +93,7 @@ export default {
   id:'family-menu',name:'Family Menu',
   register(api){
     registerWeather(api);
+    registerWeb(api);
     api.logger.info('menu: registering reply_dispatch');
     api.on('reply_dispatch',(event,delivery)=>{
       const msg=event.ctx;
@@ -116,6 +118,8 @@ export default {
           api.logger.warn('family: rejected identity or route');
           reply='身份或会话未通过验证，请联系家庭管理员。';
         }else{
+          const scope={agentId:member,sessionKey:msg.SessionKey||event.sessionKey};
+          observe(scope,input);
           const photo=inboundImage(msg);
           const image=photo?async prompt=>{
             if(photo.count!==1)throw Error('one photo at a time');
@@ -133,13 +137,14 @@ export default {
             purpose,messages:[{role:'user',content}],
             signal:AbortSignal.timeout(purpose==='family recipe preview'?90000:60000)
           })).text;
-          reply=dashboard(member,input)??(photo?undefined:web(member,input))??assist({root,actor:member,mid:msg.MessageSidFull||msg.MessageSid,input,image,
+          reply=dashboard(member,input)??(photo?undefined:web(member,input,undefined,links=>remember(scope,links)))??assist({root,actor:member,mid:msg.MessageSidFull||msg.MessageSid,input,image,
             complete:content=>estimate(content,'family recipe preview')})??recipes(member,msg.MessageSidFull||msg.MessageSid,input)??preference(root,member,input)??inventory(member,msg.MessageSidFull||msg.MessageSid,input)??meals({
             root,agent:member,input,image,estimate,mid:msg.MessageSidFull||msg.MessageSid,
             menu:()=>readJson('/var/lib/wechat-menu/week.json')
           });
           if(reply instanceof Promise)return reply.then(send);
-          if(!reply&&/菜单|便当|带饭|[早午晚中]餐|[早午晚]饭|吃(什么|啥|哪)|^\/menu/.test(input)){
+          const publicQuestion=/https?:\/\/|餐厅|餐馆|饭店|咖啡馆|小吃店|美食街|营业时间|官网|景点|攻略|新闻|公开网页/.test(input);
+          if(!reply&&!publicQuestion&&/菜单|便当|带饭|[早午晚中]餐|[早午晚]饭|吃(什么|啥|哪)|^\/menu/.test(input)){
             reply=query(input,JSON.parse(readFileSync('/var/lib/wechat-menu/week.json','utf8')));
             if(reply) api.logger.info('menu: read-only lookup');
           }

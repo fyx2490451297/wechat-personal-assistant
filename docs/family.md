@@ -15,7 +15,7 @@ systemctl --user restart openclaw-gateway
 bash scripts/setup.sh --status
 ```
 
-prepare 不发起扫码。初次运行将当前唯一微信登记到 main，创建独立成员空间并设置私聊隔离，限制会话仅 self，关闭普通跨 Agent 访问和文本管理命令。Codex 使用 agent 级目录，默认继承主账号的模型认证与额度。待绑定成员仅允许 session_status，首位家人绑定后另允许只读天气工具 household_weather。共享实例提供应用层隔离，操作系统管理员仍能读取底层数据，不能作为相互不信任用户的强安全边界。
+prepare 不发起扫码。初次运行将当前唯一微信登记到 main，创建独立成员空间并设置私聊隔离，限制会话仅 self，关闭普通跨 Agent 访问和文本管理命令。Codex 使用 agent 级目录，默认继承主账号的模型认证与额度。待绑定成员仅允许 session_status，首位家人绑定后另允许只读天气、搜索和网页工具 household_weather、household_search、household_read。共享实例提供应用层隔离，操作系统管理员仍能读取底层数据，不能作为相互不信任用户的强安全边界。
 
 ## 新增与解绑
 

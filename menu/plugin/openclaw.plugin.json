@@ -14,9 +14,21 @@
       "openclaw-weixin"
     ]
   },
-  "contracts": {"tools":["household_weather"]},
+  "contracts": {
+    "tools": [
+      "household_weather",
+      "household_search",
+      "household_read"
+    ]
+  },
   "toolMetadata": {
     "household_weather": {
+      "optional": true
+    },
+    "household_search": {
+      "optional": true
+    },
+    "household_read": {
       "optional": true
     }
   }
