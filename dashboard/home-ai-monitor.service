@@ -1,0 +1,27 @@
+[Unit]
+Description=Home AI numeric system metrics
+After=local-fs.target
+
+[Service]
+User=home_metrics
+Group=hub_view
+WorkingDirectory=/opt/familyhub/dashboard
+ExecStart=/usr/bin/python3 -IB /opt/familyhub/dashboard/metrics.py
+StateDirectory=home-ai-monitor
+StateDirectoryMode=0750
+RuntimeDirectory=home-ai-monitor
+RuntimeDirectoryMode=0750
+UMask=0027
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+Nice=10
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

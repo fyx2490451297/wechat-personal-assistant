@@ -1,6 +1,7 @@
 """Read-only household dashboard behind an SSH-forwarded Unix socket."""
 import datetime as dt
 import subprocess
+import monitor_api
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -85,7 +86,10 @@ def home(request: Request):
 @app.get('/')
 @app.get('/{name}')
 def asset(name: str='index.html'):
-    if name not in ('index.html','app.js','ui.css','icons.js') and not (
+    if name not in ('index.html','app.js','ui.css','icons.js','monitor.js') and not (
             name.endswith('.webp') and name[:-5].isdigit() and (ROOT/name).is_file()):
         raise HTTPException(404)
     return FileResponse(ROOT/name)
+
+
+monitor_api.register(app)

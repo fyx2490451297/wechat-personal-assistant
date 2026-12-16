@@ -23,7 +23,8 @@ GRANT SELECT (version_id,label,position,quantity,unit) ON hub.recipe_component T
 SQL
 target=/opt/familyhub/dashboard
 install -d -m755 "$target"
-install -m644 server.py index.html ui.css app.js icons.js icons-license.txt ./*.webp "$target/"
+bash monitor.sh
+install -m644 monitor_api.py monitor.js server.py index.html ui.css app.js icons.js icons-license.txt ./*.webp "$target/"
 install -m644 home-ai.service /etc/systemd/system/
 cat >/etc/systemd/system/home-ai.socket <<EOF
 [Unit]
