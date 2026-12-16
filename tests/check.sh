@@ -22,3 +22,4 @@ python3 -B inventory/test_stock.py
 python3 -B inventory/test_planner.py
 node --check weekly/provider.mjs
 python3 -B weekly/test_friday.py
+python3 -B weekly/test_morning.py

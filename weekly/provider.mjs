@@ -49,7 +49,9 @@ async function notify(){
   ctx.restoreContextTokens(account);
   const contextToken=ctx.getContextToken(account,to);
   if(mode==='check')return output({state:'bound',context:!!contextToken});
-  if(mode!=='send'||!body.startsWith('家庭周计划')||body.length>1200)throw Error();
+  const allowed=mode==='send'&&body.startsWith('家庭周计划')||
+    mode==='weather'&&body.startsWith('上海天气早报\n上海 · 当地 ')&&body.endsWith('https://open-meteo.com/');
+  if(!allowed||body.length>1200)throw Error();
   try{
     const result=await sendMessageWeixin({to,text:body,opts:{accountId:account,baseUrl:a.baseUrl,token:a.token,contextToken,timeoutMs:15000}});
     output({state:result.serverMessageId?'accepted':'submitted'});

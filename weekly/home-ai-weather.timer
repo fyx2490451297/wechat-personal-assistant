@@ -1,0 +1,11 @@
+[Unit]
+Description=Shanghai weather every morning
+
+[Timer]
+OnCalendar=*-*-* 07:00:00 Asia/Shanghai
+AccuracySec=1s
+RandomizedDelaySec=0
+Persistent=true
+
+[Install]
+WantedBy=timers.target

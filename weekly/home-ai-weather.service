@@ -1,0 +1,26 @@
+[Unit]
+Description=Send Shanghai weather to verified household accounts
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=3600
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+User=wechatbot
+Group=wechatbot
+Environment=HOME=/home/wechatbot
+Environment=PATH=/home/wechatbot/.local/bin:/usr/bin:/bin
+WorkingDirectory=/opt/familyhub/weather
+ExecStart=/usr/bin/python3 -IB /opt/familyhub/weather/morning.py --scheduled
+StateDirectory=home-ai-weather
+StateDirectoryMode=0700
+TimeoutStartSec=3min
+Restart=on-failure
+RestartPreventExitStatus=2
+RestartSec=5min
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+UMask=0077

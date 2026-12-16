@@ -18,3 +18,9 @@
 网页读取只支持公网 HTTPS 默认端口和静态 HTML、纯文本。每次跳转重新校验，最多三次，不带 Cookie。登录、验证码、需要脚本渲染或超过 1 MB 的页面可能无法读取。只摘录正文开头，较长内容请打开来源。未开启通用浏览器、文件操作或命令执行权限。
 
 部署时按家庭插件原有流程更新整个目录。HTML 解析复用服务账号安装的 OpenClaw 所带的 parse5。升级后用两个账号分别检查搜索、天气和网页读取，并确认内网链接被拒绝。
+
+## 上海天气早报
+
+两个绑定成员每天北京时间 07:00 各收一条私聊，包含当前天气、今明两天的气温和最高降水概率。仅在早上七点这一小时内补跑。获取天气失败时每隔五分钟重试，最多四次。按日期和成员分别记录发送尝试，投递结果不明确时不重复发送。
+
+安装并启用早报用 `sudo bash weekly/install-weather.sh`。查看下次运行用 `systemctl list-timers home-ai-weather.timer`，核对投递结果用 `journalctl -u home-ai-weather`。停用可执行 `sudo systemctl disable --now home-ai-weather.timer`。这项任务与周五菜单独立。
