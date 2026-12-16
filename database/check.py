@@ -24,6 +24,23 @@ with engine.connect() as c:
 
     assert run("SELECT current_database()").scalar_one()==db
     assert run("SELECT count(*) FROM information_schema.tables WHERE table_schema='hub'").scalar_one()>=20
+    reject("UPDATE hub.food_reference SET protein_g=0 WHERE false",'42501')
+    reject("DELETE FROM hub.food_name WHERE false",'42501')
+    assert run("SELECT * FROM hub.food_unit(0.5,'公斤')").one()==(500,'g')
+    assert run("SELECT * FROM hub.food_unit(2,'枚')").one()==(2,'egg')
+    assert run("SELECT * FROM hub.food_unit(1,'L')").one()==(1000,'ml')
+    assert not run("SELECT * FROM hub.food_unit(1,'勺')").all()
+    if run("SELECT count(*) FROM hub.food_release WHERE release='FSANZ AFCD 3'").scalar_one():
+        assert run("SELECT count(*) FROM hub.food_catalog WHERE release='FSANZ AFCD 3'").scalar_one()==1584
+        def food(name, grams):
+            return run("SELECT * FROM hub.food_for_weight(:name,:grams)",name=name,grams=grams).one_or_none()
+        assert food('番茄',100)==food('西红柿',100)
+        assert food('鸡蛋',100).food_key=='F003729'
+        assert food('鸡蛋',100).protein_g==2*food('鸡蛋',50).protein_g
+        assert food('鸡蛋',100)!=food('白煮鸡蛋',100)
+        assert food('食用油',100) is None and food('坚果',100) is None
+        assert food('鸡蛋',None) is None and food('鸡蛋',-1) is None
+        assert run("SELECT count(*) FROM hub.stock_food").scalar_one()==run("SELECT count(*) FROM hub.ingredient").scalar_one()
     reject("CREATE TABLE hub.blocked(id int)",'42501')
     reject("UPDATE hub.stock_event SET kind='lost' WHERE false",'42501')
     assert run('SELECT count(*) FROM hub.preference').scalar_one()==0
@@ -48,4 +65,4 @@ with engine.connect() as c:
     reject(event,'23505',lot=lot,actor=members[1],batch=batch)
     c.rollback()
     assert run('SELECT count(*) FROM hub.preference').scalar_one()==0
-    print('20 tables, runtime permissions, scoped preferences, transaction reset, stock and batch constraints OK')
+    print('catalog, tables, runtime permissions, scoped preferences, transaction reset, stock and batch constraints OK')
