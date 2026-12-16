@@ -719,3 +719,33 @@ input[type=search] {margin:15px 0;width:100%;background:var(--faint);padding:11p
     .card>.row {flex-wrap:wrap}
     .item small {font-size:12px}
 }
+
+#monitor .kpi[aria-pressed=true] {border-color:var(--t);box-shadow:inset 0 -3px var(--t)}
+.mstatus,.moptions,#monitor .card>.row {flex-wrap:wrap;gap:10px}
+.mstatus {margin-bottom:14px}
+.mmeters {display:grid;grid-template-columns:repeat(3,1fr);gap:26px;padding:18px 22px;border-radius:16px;background:var(--paper);border:1px solid var(--edge);font-size:14px}
+.mtrack {height:7px;background:var(--track);border-radius:6px;margin:9px 0 4px;overflow:hidden}
+.mtrack div {height:100%;background:var(--line);border-radius:6px}
+.mmeters>div:nth-child(2) .mtrack div {background:#5586df}
+.mmeters>div:last-child .mtrack div {background:#9272ce}
+#mtrend,#mlist {margin-top:18px;scroll-margin:12px}
+.moptions {display:flex;margin:16px 0 8px;align-items:center}
+.moptions select {padding:6px 10px;border:1px solid var(--edge);border-radius:9px;font-size:14px;background:var(--paper)}
+.mgraph {position:relative;height:175px;background:repeating-linear-gradient(to top,var(--edge) 0 1px,transparent 1px 25%);margin-bottom:5px}
+.mgraph svg {width:100%;height:100%}
+.mgraph i {position:absolute;height:100%;width:1px;background:currentColor;opacity:.55;top:0}
+#curve input {accent-color:var(--green);padding:0;border:none;width:100%;height:20px;cursor:pointer}
+.mread {font-weight:600;font-size:14px}
+.mrow {display:grid;width:100%;grid-template-columns:minmax(0,1fr) 18% 22% 12%;text-align:right;border-bottom:1px solid var(--edge);padding:13px 9px;gap:6px}
+.mrow span:first-child {text-align:left;overflow-wrap:anywhere}
+.mhead {color:var(--mut);font-size:13px;margin-top:8px}
+.mrow[aria-pressed=true],button.mrow:hover {background:var(--mint);color:var(--green)}
+@media(max-width:760px){
+    .mmeters {grid-template-columns:1fr;gap:12px;padding:14px}
+    .mrow {font-size:12px;grid-template-columns:minmax(0,1fr) 19% 27% 10%;padding:11px 0;gap:3px}
+    #curve .stat {font-size:12px;gap:4px;flex-wrap:wrap}
+    #monitor .seg button {padding:5px 8px}
+    #monitor .kpi small {font-size:11px}
+}
+
+.moptions select {width:auto;max-width:100%}

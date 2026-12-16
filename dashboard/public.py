@@ -7,6 +7,7 @@ import re
 import secrets
 import socket
 import time
+import monitor_api
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
@@ -143,3 +144,6 @@ async def signin(request, url, now):
 app.add_api_route('/api/home',server.home,methods=['GET'])
 app.add_api_route('/',lambda: server.asset(),methods=['GET'])
 app.add_api_route('/{name}',server.asset,methods=['GET'])
+
+
+monitor_api.register(app)

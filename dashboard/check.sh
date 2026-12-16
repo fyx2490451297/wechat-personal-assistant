@@ -4,7 +4,11 @@ set -euo pipefail
 request() {
     curl --unix-socket /run/home-ai.sock --max-time 10 -sS "$@"
 }
-for path in / /ui.css /app.js /icons.js; do
+for endpoint in metrics history; do
+    [[ $(request -o /dev/null -w '%{http_code}' "http://localhost/api/$endpoint") = 403 ]]
+    request -f -H 'X-Home-AI: dashboard' -o /dev/null "http://localhost/api/$endpoint"
+done
+for path in / /ui.css /app.js /icons.js /monitor.js; do
     request -f -o /dev/null "http://localhost$path"
 done
 [[ $(request -o /dev/null -w '%{http_code}' http://localhost/api/home) = 403 ]]

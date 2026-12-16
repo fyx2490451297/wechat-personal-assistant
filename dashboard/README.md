@@ -9,6 +9,16 @@
 - 按菜名或结构化食材搜索，展开步骤与用量来源。家庭版本优先于同名 Notion 菜谱。
 - 点击刷新重新读取数据库。菜单和库存由已有同步任务约每 15 分钟更新。菜谱在微信确认后刷新可见。
 
+## 系统监控
+
+在侧栏打开「系统监控」，或在看板地址末尾加 `#monitor`。监控页可独立于家庭数据库读取。点击指标卡片切换趋势，点击服务行查看该服务的 CPU 与内存历史。服务表按内存或 CPU 排序，也可在趋势下拉框选择当前没有运行的服务。
+
+- 每 15 秒检查整机和服务，运行超过 45 秒没有新数据时显示延迟。CPU 按上个间隔的整机时间计算，启动首次采样间隔约一秒。按进程编号及启动时间比较两次采样，短暂运行或刚启动的进程可能未计入 CPU 使用率。
+- 整机已用内存按 MemTotal 减去 MemAvailable 计算。交换空间是逻辑用量。服务按进程常驻内存 RSS 相加，共享内存可能被重复统计。仅展示预先指定的服务，不传输进程命令、路径或用户标识。
+- 温度读取 CPU 热区。磁盘显示根分区，文件系统保留空间不计入普通用户可用空间。数据不可用时显示缺失。
+- 历史每分钟保存一个采样点，保留 30 天。近 1 小时显示原始点，24 小时、7 天、30 天分别按 5 分钟、30 分钟、2 小时分组。显示采样均值和峰值，未采到的瞬时峰值不会被补算。时间为北京时间。
+- 独立服务 `home-ai-monitor.service` 写入 `/run/home-ai-monitor/current.json` 与 `/var/lib/home-ai-monitor/history.db`，看板只读。无需给 Web 服务增加系统管理权限。系统监控数据不包含在家庭 PostgreSQL 备份内。
+
 ## 安装
 
 前置条件为已部署家庭数据库、菜单与库存同步任务、菜谱来源迁移 v058。
@@ -17,6 +27,7 @@
 ```bash
 sudo apt-get install --no-install-recommends python3-fastapi python3-uvicorn python3-psycopg
 sudo bash dashboard/install.sh "$(id -un)"
+python3 -B dashboard/test_metrics.py
 bash dashboard/check.sh
 ```
 
