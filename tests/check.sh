@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-shellcheck scripts/*.sh tests/*.sh tests/deployment/*.sh
+shellcheck database/*.sh scripts/*.sh tests/*.sh tests/deployment/*.sh
 node --check scripts/check-status.cjs
 "${PYTHON:-python3}" - <<'PY'
 import json
