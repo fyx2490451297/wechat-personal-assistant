@@ -1,8 +1,19 @@
 # WeChat Personal Assistant
 
-面向 Raspberry Pi 5 的家庭微信助手。v0.1.0 接入腾讯微信插件及 ChatGPT，v0.2.0 支持 [Notion 菜单查询](menu/README.md)，v0.3.0 增加 [家庭成员绑定、私聊隔离和验收](docs/family.md)。v0.4.0 支持[个人记餐和营养小计](docs/meals.md)。v0.5.0 支持[共享库存和补货](docs/inventory.md)。收支写入尚未开放。 v0.5.1 已提供[数据库部署与恢复](docs/database.md)，v0.5.2 已提供[Notion 单向镜像](docs/notion-import.md)，业务读写仍在原路径。 v0.5.3 增加[标准食材与营养参考库](docs/catalog.md)。 v0.5.3.1 扩充中文食材和中国食物成分表对照。
+运行在树莓派上的家庭微信助手。家人分别通过微信私聊使用，共享菜单、菜谱和库存。聊天、个人记餐、偏好和评分按成员隔离。
 
-v0.5.4 支持[微信家庭菜谱与营养换算](docs/recipes.md)。 v0.5.5 支持按人数预览食材用量、修正实耗并确认扣库存。
+## 微信常用指令
+
+| 想做什么 | 发送示例 | 使用说明 |
+| --- | --- | --- |
+| 查询已有菜单 | 今天晚餐吃什么 | [Notion 菜单](menu/README.md) |
+| 记录自己的饮食 | 记餐帮助 | [个人记餐](docs/meals.md) |
+| 维护家庭菜谱 | 菜谱帮助 | [菜谱与营养](docs/recipes.md) |
+| 校准实存、核对在途和流水 | 盘点冰箱、鸡蛋库存流水 | [库存管理](docs/inventory.md) |
+| 按人数预览和扣料 | 做饭 菜名 3人 | [做饭确认](docs/recipes.md#按菜谱扣库存) |
+| 规划下周与采购 | 智能排餐、下周采购 | [周计划](docs/planning.md) |
+
+排餐和查询不会扣库存。做饭时先核对整锅实际用量，再由发起人确认。便当已计入原锅，不要重复出库。
 
 ## 快速开始
 
@@ -13,7 +24,7 @@ export PATH="$HOME/.local/bin:$PATH"
 bash scripts/setup.sh --dry-run
 ```
 
-PR 合并后克隆默认分支即可。预检通过后按[部署与验收](docs/bringup.md)分步运行。
+预检通过后按[部署与验收](docs/bringup.md)分步运行。
 
 | 参数 | 行为 |
 | --- | --- |
@@ -24,6 +35,10 @@ PR 合并后克隆默认分支即可。预检通过后按[部署与验收](docs/
 | `--status` | 查询服务、模型和微信账号，不执行安装 |
 
 默认版本见 [config/versions.json](config/versions.json)。版本变更先在分支上同步更新测试。脚本不会自动升级已安装的 CLI。所有真实数据、扫码凭据、OpenClaw 配置和日志留在设备上。不要把它们放入仓库、工单或 CI。
+
+## 家庭服务
+
+完成基础接入后，按[家庭成员绑定](docs/family.md)分别扫码。部署[本地数据库和备份](docs/database.md)，配置[Notion 同步](docs/notion-import.md)及[标准食材库](docs/catalog.md)，再启用菜谱、库存和周计划服务。
 
 ## 本地测试
 

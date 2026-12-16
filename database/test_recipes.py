@@ -48,6 +48,9 @@ with psycopg.connect(dbname=db,host='/var/run/postgresql') as c:
     assert '私人评分' in send('菜谱评分 '+name+' 5 很好',b)
     assert '很好' in send('查询菜谱 '+name,b) and '很好' not in send('菜谱 '+name)
     assert 'F003729' in send('菜谱来源 '+name)
+    week=reply({"weekly":"2027-01-04"},db)
+    assert week["recipes"][name]["items"][1][4][0] is not None
+    assert "tags" in week["recipes"][name] and "author" not in week["recipes"][name]
     plan=reply({'cooking':name},db)
     assert set(plan)=={'version','vid','portions','items'}
     assert plan['portions']=='2' and plan['version']==1
