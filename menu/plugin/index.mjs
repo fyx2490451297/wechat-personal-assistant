@@ -1,3 +1,4 @@
+import {assist} from './recipe-import.mjs';
 import {recipes} from './recipes.mjs';
 import {inventory} from './inventory.mjs';
 import {meals} from './meals.mjs';
@@ -116,11 +117,12 @@ export default {
               cfg:api.config,agentId:member,filePath,prompt,provider,model,timeoutMs:60000
             })).text;
           }:undefined;
-          const estimate=async content=>(await api.runtime.llm.complete({
-            purpose:'personal meal preview',messages:[{role:'user',content}],
-            signal:AbortSignal.timeout(60000)
+          const estimate=async (content,purpose='personal meal preview')=>(await api.runtime.llm.complete({
+            purpose,messages:[{role:'user',content}],
+            signal:AbortSignal.timeout(purpose==='family recipe preview'?90000:60000)
           })).text;
-          reply=recipes(member,msg.MessageSidFull||msg.MessageSid,input)??preference(root,member,input)??inventory(member,msg.MessageSidFull||msg.MessageSid,input)??meals({
+          reply=assist({actor:member,mid:msg.MessageSidFull||msg.MessageSid,input,image,
+            complete:content=>estimate(content,'family recipe preview')})??recipes(member,msg.MessageSidFull||msg.MessageSid,input)??preference(root,member,input)??inventory(member,msg.MessageSidFull||msg.MessageSid,input)??meals({
             root,agent:member,input,image,estimate,mid:msg.MessageSidFull||msg.MessageSid,
             menu:()=>readJson('/var/lib/wechat-menu/week.json')
           });

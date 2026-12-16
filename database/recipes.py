@@ -13,7 +13,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 HELP = """家庭菜谱 · 私聊指令
-菜谱列表 / 搜索菜谱 番茄\n做饭 菜名 2人（预览用量，确认后扣库存）
+添加菜谱 番茄炒蛋，两人份，两个番茄三个鸡蛋\n发「菜谱导入帮助」了解截图、网址、AI 生成和做饭反馈。\n菜谱列表 / 搜索菜谱 番茄\n做饭 菜名 2人（预览用量，确认后扣库存）
 菜谱 番茄炒蛋 3人
 创建菜谱 番茄炒蛋｜2人｜番茄300克，鸡蛋100克｜切块；炒蛋；合炒
 修改菜谱 番茄炒蛋｜步骤 切块；炒熟
@@ -60,7 +60,7 @@ def component(c, text):
 
 
 def find(c, name, version=None):
-    rows = c.execute("""SELECT r.id,r.family_owned,v.id,v.version,v.servings,v.steps,v.tags,v.image_ref
+    rows = c.execute("""SELECT r.id,r.family_owned,v.id,v.version,v.servings,v.steps,v.tags,v.image_ref,v.provenance
         FROM hub.recipe r JOIN hub.recipe_version v ON r.id=v.recipe_id
         WHERE NOT r.retired AND r.name=%s AND (r.family_owned OR EXISTS
           (SELECT FROM hub.notion_active a WHERE a.local_id=r.id AND a.entity='recipe'))
@@ -71,12 +71,12 @@ def find(c, name, version=None):
     need(len({r[0] for r in rows})==1,'存在同名来源，请先核对菜单。')
     row = next((r for r in rows if version is None or version==r[3]), None)
     need(row, '该版本不存在。')
-    rid, owned, vid, num, portions, steps, tags, photo = row
+    rid, owned, vid, num, portions, steps, tags, photo, provenance = row
     items = c.execute("""SELECT label,quantity::text,unit,edible_g::text,release,food_key
         FROM hub.recipe_component WHERE version_id=%s ORDER BY position""",(vid,)).fetchall()
     return dict(name=name,owned=owned,id=str(rid),vid=str(vid),version=num,
                 portions=int(portions) if portions and portions==int(portions) else str(portions) if portions else None,
-                steps=steps,tags=tags,photo=photo,items=items)
+                steps=steps,tags=tags,photo=photo,items=items,provenance=provenance)
 
 
 def parse(c, text, create):
@@ -88,7 +88,7 @@ def parse(c, text, create):
     need(create or old,'找不到这道菜，请先查「菜谱列表」。')
     b = dict(name=name,base=digest(old),portions=None,steps=[],items=[],tags=None,photo=None)
     if old:
-        for k in ('portions','steps','items','tags','photo'):
+        for k in ('portions','steps','items','tags','photo','provenance'):
             b[k]=old[k]
     seen=set()
     for i,s in enumerate(fields):
@@ -107,6 +107,7 @@ def parse(c, text, create):
                 items=[component(c,t) for t in re.split('[,、;]',value)]
                 need(len(items)<=20,'每道菜最多20项。')
                 b['items']=items
+                b['provenance']=['用户填写']*len(items)
             elif k=='步骤':
                 b['steps']=[v.strip() for v in value.split(';') if v.strip()]
                 need(0<len(b['steps'])<=15 and len(value)<=500,'请写1至15步，总长不超过500字。')
@@ -135,7 +136,8 @@ def show(c,b,target=None):
     totals=[D(0)]*6
     missing=[]
     sources=set()
-    for label,q,u,g,release,key in b['items']:
+    origins=b.get('provenance') or ['旧版未标注']*len(b['items'])
+    for origin,(label,q,u,g,release,key) in zip(origins,b['items']):
         amount=fmt(D(q)*scale)+UNITS[u]
         if g and (u!='g' or D(g)!=D(q)):
             amount+='（可食'+fmt(D(g)*scale)+'克）'
@@ -144,7 +146,7 @@ def show(c,b,target=None):
         if rec:
             sources.add('中国食物成分表' if key.startswith('CN') else 'AFCD 3')
         lines.append(label+amount+(' → '+rec[0] if rec and rec[0]!=label else '')+
-                     ('（未匹配）' if not rec else '（缺净重）' if not g else ''))
+                     ('（未匹配）' if not rec else '（缺净重）' if not g else '')+' · '+origin)
         if not rec or not g:
             missing.append(label)
             continue
@@ -190,18 +192,22 @@ def save(c,actor,code,cancel):
     else:
         rid=c.execute('INSERT INTO hub.recipe(name,family_owned) VALUES (%s,true) RETURNING id',(b['name'],)).fetchone()[0]
         num=1
-    vid=c.execute("""INSERT INTO hub.recipe_version(recipe_id,version,servings,steps,tags,image_ref,author)
-                     VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-                  (rid,num,b['portions'],Jsonb(b['steps']),b['tags'],b['photo'],actor)).fetchone()[0]
+    vid=c.execute("""INSERT INTO hub.recipe_version(recipe_id,version,servings,steps,tags,image_ref,author,provenance)
+                     VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                  (rid,num,b['portions'],Jsonb(b['steps']),b['tags'],b['photo'],actor,Jsonb(b.get('provenance')))).fetchone()[0]
     for i,item in enumerate(b['items']):
         c.execute("INSERT INTO hub.recipe_component VALUES(%s,%s,%s,%s,%s,%s,%s,%s)",(vid,i,*item))
     c.execute("UPDATE hub.recipe_draft SET saved=%s WHERE member_id=%s AND code=%s",(vid,actor,code))
     return '已保存共享菜谱「'+b['name']+'」v'+str(num)+'，未改库存。'
 
 
-def handle(c,agent,mid,text):
+def handle(c,agent,mid,text,origins=None):
     need(re.fullmatch(r'main|family-[a-z0-9]{2,24}',agent) and mid and len(text)<=1800,'请求无效。')
     q=normalize('NFKC',text).strip()
+    if origins is not None:
+        need(q.startswith('创建菜谱 ') and isinstance(origins,list) and
+             all(v in ('用户填写','原文用量','截图识别','网页原文','做饭反馈','AI建议') for v in origins),
+             '导入来源无效。')
     if q=='菜谱帮助':
         return HELP
     row=c.execute('SELECT id FROM hub.member WHERE agent=%s AND active',(agent,)).fetchone()
@@ -226,6 +232,9 @@ def handle(c,agent,mid,text):
                 return '该菜谱已保存。'
         else:
             b=parse(c,m[2],m[1] not in ('修改','更新'))
+            if origins is not None:
+                need(len(origins)==len(b['items']),'食材与来源不匹配。')
+                b['provenance']=origins
             code=str(secrets.randbelow(90000000)+10000000)
             c.execute("INSERT INTO hub.recipe_draft(member_id,mid,code,body) VALUES(%s,%s,%s,%s)",(actor,mid,code,Jsonb(b)))
         return '私人草稿 · 确认后全家可见（不改 Notion）\n'+show(c,b)+'\n10分钟内发送「确认菜谱 '+code+'」或「取消菜谱 '+code+'」。'
@@ -346,7 +355,7 @@ def reply(data,db='familyhub'):
                 return weekly_source(c,data['weekly'])
             if 'cooking' in data:
                 return cooking_plan(c,data['cooking'])
-            return handle(c,data['actor'],data['mid'],data['text'])
+            return handle(c,data['actor'],data['mid'],data['text'],data.get('origins'))
     except Invalid as e:
         return str(e)
 
