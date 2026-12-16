@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import secrets
+import socket
 import socketserver
 import sqlite3
 import time
@@ -16,7 +17,7 @@ import uuid
 ROOT = Path('/var/lib/menusync')
 STATE = Path('/var/lib/wechat-inventory')
 SOCKET = '/run/wechat-inventory/control'
-HELP = ('查「家庭库存」「鸡蛋还有多少」「补货清单」「库存流水」。\n'
+HELP = ('按菜谱发「做饭 菜名 2人」，详见「做饭帮助」。\n查「家庭库存」「鸡蛋还有多少」「补货清单」「库存流水」。\n'
         '发「盘点大米650克」「入库大米1公斤」「消耗鸡蛋2枚」「报损鸡蛋1枚」。\n'
         '「在途鸡蛋10枚」登记未收货，「收货鸡蛋5枚」从在途转入。'
         '「预留大米500克」设总计划量，填0解除。\n'
@@ -156,6 +157,62 @@ def line(r, incoming, reserved, short=False):
     return text
 
 
+def recipe_plan(name,path='/run/familyhub-recipes/control'):
+    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as client:
+        client.settimeout(5)
+        client.connect(path)
+        client.sendall((json.dumps({'cooking':name})+'\n').encode())
+        with client.makefile('rb') as f:
+            plan=json.loads(f.readline(64000))
+    if isinstance(plan,str):
+        raise Reject(plan)
+    return plan
+
+
+def parse_cook(text):
+    fields=[s.strip() for s in text.split('|')]
+    m=re.fullmatch(r'做饭[\s:]+(?:菜谱\s+)?(\S+)\s+([1-9]\d?)(?:人份|人|份)(?:\s+#([\w-]{1,20}))?',fields[0])
+    check(m,'请发「做饭 菜名 2人」，第二锅加「 #第二锅」。')
+    name,people,batch=m.groups()
+    pot=today()+'-'+name.lower()+('#'+batch.lower() if batch else '')
+    fixes={}
+    for field in fields[1:]:
+        pair=re.fullmatch(r'([1-9]\d?)\s*=\s*(.+)',field)
+        check(pair and int(pair[1]) not in fixes,'实耗修正格式：｜1=大米180克｜2=鸡蛋3枚')
+        fixes[int(pair[1])]=pair[2].strip()
+    return name,int(people),pot,fixes
+
+
+def cook_line(rows,item,n,people,portions,fix):
+    label,unit=item['label'],item['unit']
+    value=Decimal(item['quantity'])*people/portions
+    rounded=value.quantize(Decimal('0.001'))
+    actual=label
+    explicit=False
+    if fix:
+        m=re.fullmatch(r'([^\d,+;=、]*?)\s*(\d+(?:\.\d+)?)\s*(kg|g|ml|l|千克|公斤|克|斤|升|毫升|个|枚)',fix,re.I)
+        check(m,'请写实用量，例如 '+str(n)+'=鸡蛋3枚。')
+        explicit=bool(m[1].strip())
+        actual=m[1].strip() or label
+        u=m[3].lower()
+        rounded=Decimal(m[2])*SCALE.get(u,1)
+        unit=BASE[u]
+    matches=[r for r in rows if r['name']==actual]
+    if not matches and not explicit:
+        matches=[r for r in rows if r['name'] in item['names']]
+    check(matches,actual+'未匹配库存，请指定库存全名或先在 Notion 建行。')
+    check(len(matches)==1,'库存名称有歧义，请指定唯一全名。')
+    r=matches[0]
+    if r['name']=='鸡蛋' and unit=='个':
+        unit='枚'
+    check(unit==r['unit'],'库存单位是'+r['unit']+'，请填写实际用量。')
+    amount=fixed(rounded)
+    check(amount,'用量过小或为零，请核实实耗。')
+    check(unit not in ('个','枚') or (amount%1000==0 and (fix or value==rounded)),
+          '件数非整数，请填写实际件数。')
+    return r,amount
+
+
 class Inventory:
     def __init__(self, path, api):
         self.api = api
@@ -241,6 +298,9 @@ class Inventory:
         code = secrets.token_hex(4)
         with self.db:
             self.db.execute("UPDATE event SET state='过期',detail='[]' WHERE state='草稿' AND created<=?",(int(time.time())-600,))
+            if changes[0].get('recipe'):
+                self.db.execute("""UPDATE event SET state='取消' WHERE actor=? AND pot=? AND state='草稿'
+                                AND action LIKE '做饭 %'""",(actor,pot))
             self.db.execute('INSERT INTO event VALUES(?,?,?,?,?,?,?,?)',
                 (code,actor,mid,int(time.time()),action,pot,'草稿',json.dumps(changes)))
         return (action+'草稿 '+code+(' · '+pot if pot else '')+'\n'+
@@ -270,7 +330,7 @@ class Inventory:
                 after['qty']==x['qty'] and after['date']==x['date'])
 
     def report(self, e):
-        return e['code']+' '+e['action']+' · '+e['state']+'\n'+'\n'.join(
+        return e['code']+' '+e['action']+(' · '+e['pot'] if e['pot'] else '')+' · '+e['state']+'\n'+'\n'.join(
             self.describe(x)+' ['+x['status']+']' for x in json.loads(e['detail']))
 
     def finish(self, code, changes):
@@ -289,6 +349,11 @@ class Inventory:
               '草稿已过期，请重新预览。')
         self.pot_free(e['pot'])
         changes = json.loads(e['detail'])
+        recipe=changes[0].get('recipe')
+        if recipe:
+            fresh=recipe_plan(recipe['name'])
+            check(fresh['vid']==recipe['vid'] and fresh['items']==recipe['items'],
+                  '菜谱版本或食材对照已变动，请重新预览，未扣库存。')
         if not all(self.current(x) for x in changes):
             with self.db:
                 self.save(code,'冲突',changes)
@@ -352,6 +417,53 @@ class Inventory:
                 inc=x['oldinc'],reserve=x['oldreserve'],oldinc=x['inc'],oldreserve=x['reserve'],status='未执行'))
         return self.preview(actor,mid,'冲销 '+e['code'],changes)
 
+    def cook(self,actor,mid,text):
+        name,people,pot,fixes=parse_cook(text)
+        self.pot_free(pot)
+        plan=recipe_plan(name)
+        items=plan['items']
+        check(not fixes or max(fixes)<=len(items),'修正序号超出菜谱食材范围。')
+        rows=self.api.rows()
+        title=f"{name} v{plan['version']} · {people}人 · 原方{plan['portions']}份"
+        lines=[title,'按原方折算，确认前请核对整锅实际生重，含便当份数。']
+        groups={}
+        problems=[]
+        for n,item in enumerate(items,1):
+            base=Decimal(plan['portions'])
+            value=Decimal(item['quantity'])*people/base
+            label=item['label']
+            display=format(value,'.3f').rstrip('0').rstrip('.')
+            if value!=Decimal(display):
+                display='约'+display if display!='0' else '<0.001'
+            desc=f"{n}. {label} {display}{item['unit']}"
+            try:
+                r,amount=cook_line(rows,item,n,people,base,fixes.get(n))
+                if n in fixes or r['name']!=label or value!=Decimal(amount)/1000:
+                    desc+=' → 实扣 '+r['name']+fmt(amount,r['unit'])
+                group=groups.setdefault(r['id'],[r,0])
+                group[1]+=amount
+                lines.append(desc)
+            except Reject as exc:
+                lines.append(desc+' · '+str(exc))
+                problems.append(n)
+        changes=[]
+        for r,amount in groups.values():
+            if r['qty'] is None:
+                problems.append(r['name'])
+                lines.append(r['name']+'未盘点，请先盘点实存。')
+            elif amount>r['qty']:
+                problems.append(r['name'])
+                lines.append(r['name']+'实存'+fmt(r['qty'],r['unit'])+'，缺'+fmt(amount-r['qty'],r['unit']))
+            else:
+                changes.append(self.change(r,amount,'做饭'))
+        lines.append('实耗有变化请重新发送原指令，末尾加「｜序号=库存全名和数量」，如「｜1=大米180克」。')
+        if problems:
+            return '\n'.join(lines+['未生成草稿，整锅未扣。'])
+        changes[0]['recipe']=dict(name=name,vid=plan['vid'],version=plan['version'],people=people,
+                                  items=items,fixes=fixes)
+        lines.append(self.preview(actor,mid,'做饭 '+title,changes,pot))
+        return '\n'.join(lines)
+
     def handle(self, actor, mid, text):
         check(re.fullmatch(r'main|family-[a-z0-9]{2,24}',actor) and mid and len(mid)<=256,'缺少成员或消息标识。')
         q = re.sub(r'\s+','',unicodedata.normalize('NFKC',text)).lower().rstrip('。?!')
@@ -360,6 +472,18 @@ class Inventory:
         old = self.db.execute('SELECT * FROM event WHERE actor=? AND mid=?',(actor,mid)).fetchone()
         if old:
             return '重复消息，未另建草稿。\n'+self.report(old)
+        raw=unicodedata.normalize('NFKC',text).strip().rstrip('。?!')
+        if q=='做饭帮助':
+            return ('做饭 菜名 2人\n核对用量后发「确认库存 编号」。同一天同菜名默认一锅，两人请用相同锅名。'
+                    '\n第二锅另加「 #第二锅」。修正示例：做饭 菜名 2人｜1=大米180克｜2=鸡蛋2枚'
+                    '\n便当已计入整锅份数，发「做饭 便当 原编号」只查询，不再扣。')
+        packed=re.fullmatch(r'做饭\s+便当\s+([a-fA-F0-9]{8})',raw)
+        if packed:
+            e=self.event(packed[1].lower())
+            check(e and e['pot'] and e['state']=='完成','没有找到已完成的烹饪编号，未扣库存。')
+            return '便当沿用原锅，不再扣料。\n'+self.report(e)
+        if re.match(r'做饭[\s:]+(?:菜谱\s+)?\S+\s+\d+(?:人|份)',raw):
+            return self.cook(actor,mid,raw)
         if q=='库存帮助':
             return HELP
         if q=='库存流水':

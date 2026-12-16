@@ -156,6 +156,86 @@ class Tests(unittest.TestCase):
         self.assertIn('鸡蛋 8枚',self.send('鸡蛋还剩几个'))
         self.draft('报损鸡蛋1枚')
 
+    def plan(self):
+        from unittest.mock import patch
+        plan=dict(version=1,vid='one',portions='2',items=[
+            dict(label='稻米',quantity='150.000',unit='克',names=['稻米','大米']),
+            dict(label='鸡蛋',quantity='2.000',unit='枚',names=['鸡蛋'])])
+        fake=patch('stock.recipe_plan',return_value=plan)
+        fake.start()
+        self.addCleanup(fake.stop)
+        return plan
+
+    def test_recipe_cooking(self):
+        self.plan()
+        self.apply('预留大米300克')
+        q='做饭 蛋饭 3人'
+        first=self.draft(q,'family-01')
+        view=self.send(q)
+        self.assertIn('大米225克',view)
+        self.assertIn('鸡蛋 3枚',view)
+        self.assertIn('预留300克 → 75克',view)
+        code=re.search('草稿 ([0-9a-f]{8})',view)[1]
+        self.assertFalse(self.api.writes)
+        with self.assertRaises(Reject):
+            self.send('确认库存 '+code,'family-01')
+        self.assertIn('完成',self.send('确认库存 '+code))
+        self.assertIn('未重复',self.send('确认库存 '+code))
+        with self.assertRaises(Reject):
+            self.send('确认库存 '+first,'family-01')
+        with self.assertRaises(Reject):
+            self.send('做饭 蛋饭 1人')
+        self.assertIn('不再扣料',self.send('做饭 便当 '+code,'family-01'))
+        self.assertEqual(self.api.writes,['大米','鸡蛋'])
+        self.assertEqual(self.api.data['大米']['qty'],425000)
+        self.assertEqual(self.api.data['鸡蛋']['qty'],5000)
+        self.assertIn('取消',self.send('取消库存 '+self.draft(q+' #第二锅')))
+        self.apply('冲销库存 '+code)
+        self.assertEqual(self.api.data['大米']['qty'],650000)
+        self.assertEqual(self.inv.item('大米')['reserved'],300000)
+
+    def test_recipe_blockers(self):
+        p=self.plan()
+        q='做饭 蛋饭 3人'
+        self.assertIn('缺',self.send('做饭 蛋饭 12人'))
+        for fix in ['1=葱1克','1=米100克','1=大米1升','2=鸡蛋1.5枚','2=鸡蛋0枚','1=大米999克']:
+            self.assertIn('整锅未扣',self.send(q+'｜'+fix))
+        p['items'][1]['quantity']='1'
+        self.assertIn('非整数',self.send(q))
+        code=self.draft(q+'｜2=2枚')
+        p['vid']='two'
+        with self.assertRaisesRegex(Reject,'菜谱版本'):
+            self.send('确认库存 '+code)
+        self.assertFalse(self.api.writes)
+
+    def test_recipe_revision_and_merge(self):
+        p=self.plan()
+        q='做饭 蛋饭 2人'
+        p['items'].append(dict(label='大米',quantity='50',unit='克',names=[]))
+        first=self.draft(q)
+        code=self.draft(q+'｜1=大米160克｜2=鸡蛋1枚')
+        self.assertIn('取消',self.send('确认库存 '+first))
+        self.assertEqual(self.api.writes,[])
+        self.send('确认库存 '+code)
+        self.assertEqual(self.api.writes,['大米','鸡蛋'])
+        self.assertEqual(self.api.data['大米']['qty'],440000)
+        self.assertEqual(self.api.data['鸡蛋']['qty'],7000)
+
+    def test_recipe_partial_and_conflict(self):
+        self.plan()
+        q='做饭 蛋饭 2人'
+        code=self.draft(q)
+        self.api.data['鸡蛋']['qty']=5000
+        self.assertIn('变动',self.send('确认库存 '+code))
+        self.assertFalse(self.api.writes)
+        self.api.fail='鸡蛋'
+        code=self.draft(q)
+        self.assertIn('待核对',self.send('确认库存 '+code))
+        self.assertIn('未重复',self.send('确认库存 '+code))
+        with self.assertRaises(Reject):
+            self.send(q,'family-01')
+        self.assertEqual(self.api.writes,['大米','鸡蛋'])
+
     def test_patch_allowlist(self):
         api=Notion.__new__(Notion)
         calls=[]
