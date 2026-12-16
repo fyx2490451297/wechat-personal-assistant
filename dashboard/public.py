@@ -114,7 +114,9 @@ async def guard(request: Request, call_next):
         response = HTMLResponse(login.replace('<!--error-->',''))
     else:
         response = PlainTextResponse('Unauthorized',status_code=401)
-    response.headers.update({'Cache-Control':'no-store','Referrer-Policy':'no-referrer',
+    response.headers.update({'Cache-Control':'no-store',# Browser form POSTs send Origin: null under no-referrer.
+        # Preserve it for this site only, including the logout form.
+        'Referrer-Policy':'same-origin',
         'X-Content-Type-Options':'nosniff','Strict-Transport-Security':'max-age=86400',
         'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"})
     return response

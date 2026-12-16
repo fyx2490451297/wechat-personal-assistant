@@ -92,7 +92,7 @@ async function refresh(){
 }
 document.addEventListener('click',event=>{
     const b=event.target.closest('button,#shade');
-    if(!b)return;
+    if(!b||b.form)return;
     if(b.id==='refresh')return refresh();
     if(b.id==='open'||b.id==='shade')return document.body.classList.toggle('open');
     if(b.id==='theme'){
