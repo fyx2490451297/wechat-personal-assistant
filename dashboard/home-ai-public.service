@@ -1,0 +1,20 @@
+[Unit]
+Description=Authenticated read-only Home AI web access
+Requires=home-ai-public.socket
+After=postgresql.service home-ai-public.socket
+
+[Service]
+User=hub_view
+WorkingDirectory=/opt/familyhub/dashboard
+Environment=LC_ALL=C
+Environment=TZ=Asia/Shanghai
+ExecStart=/usr/bin/python3 -B -m uvicorn public:app --host 127.0.0.1 --port 18083 --no-access-log --no-proxy-headers --ws none --limit-concurrency 40
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+Restart=on-failure

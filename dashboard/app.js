@@ -66,7 +66,7 @@ function browse(){
 }
 function render(){
     $('aside').innerHTML=`<div class="brand"><div class="logo">${icon('house')}</div>Home AI</div>
-    <nav><small>我的家庭</small>${nav.map((n,i)=>`<button class="${i===page?'active':''}" data-page="${i}">${icon(keys[i])}${n}</button>`).join('')}</nav>
+    <nav><small>我的家庭</small>${nav.map((n,i)=>`<button class="${i===page?'active':''}" data-page="${i}">${icon(keys[i])}${n}</button>`).join('')}</nav>${location.protocol==="https:"?'<form action="/logout" method="post"><button class="btn">退出登录</button></form>':""}
     <footer><div class="flex"><div class="avatar">${icon('server')}</div><div><b>家庭数据中心</b><small>树莓派 · 只读</small></div></div></footer>`;
     $('main').innerHTML=`<header class="row"><div class="flex"><button class="mobile icon" aria-label="菜单" id="open">${icon('menu')}</button><div><div class="flex"><h1>${nav[page]}</h1><span class="tag">共享只读</span></div><p>${data.now.slice(0,10)}　${weekday(data.now.slice(0,10))}</p></div></div>
     <div class="tools"><button class="icon" id="theme" aria-label="切换主题">${icon(document.body.classList.contains('dark')?'sun':'moon')}</button>
@@ -80,13 +80,14 @@ async function refresh(){
     $('main').setAttribute('aria-busy','true');
     try{
         const res=await fetch('/api/home',{headers:{'X-Home-AI':'dashboard'},signal:AbortSignal.timeout(9000)});
+        if(res.status===401)return location.reload();
         if(!res.ok)throw Error();
         data=await res.json();
         days=[...new Set(data.menu.map(m=>m.day))];
         if(!days.includes(day))day=days.find(d=>d>=data.now.slice(0,10))||days.at(-1);
         render();
     }catch{
-        $('main').innerHTML=card('暂时无法连接家庭数据中心','<p class="space">请检查 SSH 隧道和树莓派服务。</p><button class="btn primary space" id="refresh">重新连接</button>');
+        $('main').innerHTML=card('暂时无法连接家庭数据中心','<p class="space">请检查网络和树莓派服务。</p><button class="btn primary space" id="refresh">重新连接</button>');
     }finally{busy=false;$('main').removeAttribute('aria-busy');}
 }
 document.addEventListener('click',event=>{

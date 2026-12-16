@@ -28,7 +28,17 @@ bash dashboard/check.sh
 ssh -N -T -o ExitOnForwardFailure=yes -L 127.0.0.1:18088:/run/home-ai.sock USER@HOST
 ```
 
-在同一台受信任的电脑访问 <http://127.0.0.1:18088/>。关闭 SSH 即断开。隧道开启期间本机其他进程也能访问，请勿将端口转发至公网或共享设备。看板没有独立的网页登录功能。
+在同一台受信任的电脑访问 <http://127.0.0.1:18088/>。关闭 SSH 即断开。隧道开启期间本机其他进程也能访问，请勿将端口转发至公网或共享设备。此入口仅供本机使用。
+
+## 家人远程访问
+
+已开通的两位成员分别私聊微信机器人发送「家庭看板」。打开回复中的 HTTPS 地址，在登录页输入自己的十位登录码。不要转发验证码。临时域名可能变化，重连后请重新获取地址。登录码五分钟内有效，重新获取会替换旧码。会话最长十二小时。网页退出当前浏览器，微信发送「退出家庭看板」可撤销本人全部会话。移除成员时同步移除两端白名单并重启服务以清除会话。
+
+公网入口由独立 cpolar 隧道和带验证的 FastAPI 服务提供。只允许转发到该验证服务。不要公开 SSH 套接字、数据库、OpenClaw 网关或 cpolar 管理端。HTTPS 在 cpolar 终止，该服务属于受信任的代理。
+
+1. 确保已部署本地看板与微信插件，配置独立的 /etc/home-ai/tunnel.yml，仅 root 可读。使用本机 cpolar 凭证和单独的 homeview 隧道，区域 cn_top，协议 http，后端 127.0.0.1:18083，bind_tls 为字符串 true，inspect 为 false。不要把配置文件提交到仓库。
+2. 运行 `sudo bash dashboard/publish.sh`，安装微信插件更新并重启网关。专用隧道从 systemd 凭据读取配置。更新隧道配置后重启 home-ai-tunnel。
+3. 检查 /run/home-ai-tunnel/origin 和登录页。未登录请求 /api/home 必须为 401。只下线远程看板可运行 `sudo systemctl disable --now home-ai-tunnel.service`。本地 SSH 入口和其他隧道不受影响。
 
 ## 许可
 

@@ -1,0 +1,11 @@
+[Unit]
+Description=Issue dashboard sign-in codes only through the local WeChat adapter
+
+[Socket]
+ListenStream=/run/home-ai-login.sock
+SocketUser=wechatbot
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
