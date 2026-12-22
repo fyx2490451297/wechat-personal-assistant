@@ -18,11 +18,11 @@ test('natural purchase and usage become one preview, not an execution',async()=>
   assert.equal(ask('做了番茄炒蛋，2人份，帮我扣库存'),'做饭 番茄炒蛋 2人');
 });
 
-test('photographs require an explicit request and can only propose additions',async()=>{
-  assert.equal(ask('',{image:async()=>{throw Error();}}),undefined);
+test('text commands cannot bypass order validation for photos',()=>{
+  const image=async()=>{throw Error();};
+  assert.equal(ask('',{image}),undefined);
   assert.match(ask('拍照入库'),/单独发一张/);
-  assert.match(await ask('拍照入库',{image:async()=>JSON.stringify([egg])}),/入库鸡蛋10个/);
-  assert.match(await ask('小票入库',{image:async()=>JSON.stringify([{...egg,action:'消耗'}])}),/未生成/);
+  assert.equal(ask('拍照入库',{image}),undefined);
 });
 
 test('malformed or injected model responses do not reach the socket',async()=>{

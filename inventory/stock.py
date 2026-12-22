@@ -509,6 +509,35 @@ class Inventory:
         check(not e['action'].startswith('冲销'),'上次操作已是冲销，请按编号选择。')
         return '撤销本人上次操作 '+e['action']+'\n'+self.undo(actor,mid,e)
 
+    def image_preview(self,actor,mid,body):
+        parts=body.split(';')
+        check(1<=len(parts)<=6,'每次最多六项。')
+        mode=body[:2]
+        check(mode in ('在途','入库'),'图片仅支持在途或入库。')
+        rows=self.api.rows()
+        totals={}
+        skipped=[]
+        for part in parts:
+            check(part.startswith(mode),'请分开登记在途和已到家的商品。')
+            try:
+                row,n=parse_item(rows,part[2:])
+                key=row['id']
+                if key not in totals:
+                    totals[key]=[row,0]
+                totals[key][1]+=n
+            except Reject:
+                skipped.append(part[2:]+'（核对名称或单位）')
+        changes=[]
+        for row,n in totals.values():
+            try:
+                changes.append(self.change(row,n,mode))
+            except Reject as err:
+                skipped.append(row['name']+'（'+str(err)+'）')
+        note='未纳入草稿：'+'、'.join(skipped)+'\n' if skipped else ''
+        if not changes:
+            return note+'没有可匹配的库存项，未记账。请核对库存表中的名称和计量单位。'
+        return note+self.preview(actor,mid,'图片'+mode,changes)
+
     def batch(self,actor,mid,body):
         parts=body.split(';')
         check(1<=len(parts)<=6,'每次最多六项。')
@@ -543,6 +572,8 @@ class Inventory:
         if old:
             return '重复消息，未另建草稿。\n'+self.report(old)
         raw=unicodedata.normalize('NFKC',text).strip().rstrip('。?!')
+        if q.startswith('库存图片:'):
+            return self.image_preview(actor,mid,q.split(':',1)[1])
         if q.startswith('库存组合:'):
             return self.batch(actor,mid,q.split(':',1)[1])
         if raw.startswith(('改菜单:','确认菜单','取消菜单','撤销菜单')):

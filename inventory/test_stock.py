@@ -76,6 +76,29 @@ class Tests(unittest.TestCase):
                 self.send('库存组合:'+q)
         self.assertEqual(self.api.writes,[])
 
+    def test_order_partial_and_pending(self):
+        q='库存图片:在途大米500克;在途陌生商品50克;在途鸡蛋2枚;在途大米300克'
+        result=self.send(q)
+        self.assertIn('未纳入草稿',result)
+        self.assertIn('陌生商品',result)
+        code=re.search('草稿 ([0-9a-f]{8})',result)[1]
+        self.assertEqual(self.inv.item('大米')['incoming'],0)
+        with self.assertRaises(Reject):
+            self.send('确认库存 '+code,'family-01')
+        self.send('确认库存 '+code)
+        self.send('确认库存 '+code)
+        self.assertEqual(self.inv.item('大米')['incoming'],800000)
+        self.assertEqual(self.inv.item('鸡蛋')['incoming'],2000)
+        self.assertEqual(self.api.writes,[])
+        self.assertEqual(self.api.data['大米']['qty'],650000)
+
+    def test_order_invalid_or_unknown(self):
+        for q in ['库存图片:消耗大米2克','库存图片:入库鸡蛋1枚;在途大米100克']:
+            with self.assertRaises(Reject):
+                self.send(q)
+        self.assertIn('未记账',self.send('库存图片:入库鸡蛋200克'))
+        self.assertEqual(self.api.writes,[])
+
     def test_shared(self):
         code=self.draft('入库大米1.5公斤','main','msg')
         self.assertIn(code,self.send('入库大米1.5公斤','main','msg'))

@@ -155,6 +155,7 @@ export default {
             if(mealWaiting(root,member))return '还在等待记餐照片，请先发「取消记餐」，再发「拍照入库」。';
           }});
           flow=begin({root,member,sessionKey:scope.sessionKey,mid,input,image,photo,
+            explicitReceipt:step?.receipt,log:entry=>api.logger.info("family: image "+entry),
             waiting:!!step||!!photo&&(recipeWaiting(root,member)||mealWaiting(root,member)),
             stock:text=>inventory(member,mid,text),
             recipe:(text,origins)=>recipes(member,mid,text,origins),

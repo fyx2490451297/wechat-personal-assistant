@@ -71,18 +71,15 @@ export function propose({input,image,complete,send,now=Date.now()}){
   }
   // Keep exact, single-item purchase commands usable without a model.
   if(/^(今天)?又?买了(?:[\u4e00-\u9fff]{1,16}\d+(?:\.\d+)?(?:克|公斤|千克|斤|枚|个|毫升|升)|\d+(?:\.\d+)?(?:克|公斤|千克|斤|枚|个|毫升|升)[\u4e00-\u9fff]{1,16})$/.test(q))return send(q);
-  const photo=receiptCommand.test(q);
-  if(photo&&!image)return instructions;
-  if(!photo&&(image||q.length>300||!/^(?:(?:今天|刚刚|刚才|刚|早上|中午|晚上|我|帮我|请|去超市|从超市|在超市|又|已经|家里|库存[, :]*))*(?:买了|买回了|采购了|用掉了|用了|消耗了|扔了|丢了|报损了|入库了|盘点一下)/u.test(q)))return;
-  if(!photo&&/密码|验证码|身份证|银行卡|https?:|[\r\n]/iu.test(q))return clarify;
+  if(receiptCommand.test(q))return image?undefined:instructions;
+  if(image||q.length>300||!/^(?:(?:今天|刚刚|刚才|刚|早上|中午|晚上|我|帮我|请|去超市|从超市|在超市|又|已经|家里|库存[, :]*))*(?:买了|买回了|采购了|用掉了|用了|消耗了|扔了|丢了|报损了|入库了|盘点一下)/u.test(q))return;
+  if(/密码|验证码|身份证|银行卡|https?:|[\r\n]/iu.test(q))return clarify;
   return (async()=>{
     let command;
     try{
-      const raw=photo?await image(prompt+'仅提取小票明确标注实际数量与单位的入库条目，价格不是数量。'):
-        await complete(prompt+'用户原文：'+JSON.stringify(q));
-      command=batch(JSON.parse(raw.trim()),photo);
-    }catch{return photo?'没能从小票中确认食材、数量和单位，未生成草稿。可重新发「拍照入库」或改用文字。':clarify;}
-    const result=await send(command);
-    return (photo?'照片识别':'文字识别')+'，请核对每项数量和单位。\n'+result;
+      const raw=await complete(prompt+'用户原文：'+JSON.stringify(q));
+      command=batch(JSON.parse(raw.trim()));
+    }catch{return clarify;}
+    return '文字识别，请核对每项数量和单位。\n'+await send(command);
   })();
 }
