@@ -1,3 +1,4 @@
+import {notes} from './notes.mjs';
 import {registerFamily} from './lookup.mjs';
 import {direct} from './routing.mjs';
 import {observe,registerWeb,remember} from './chat-web.mjs';
@@ -142,7 +143,7 @@ export default {
           })).text;
           const mid=msg.MessageSidFull||msg.MessageSid;
           const route=direct(input,!!photo);
-          reply=dashboard(member,input)??preference(root,member,input,mid);
+          reply=dashboard(member,input)??preference(root,member,input,mid)??notes(root,member,input,mid);
           if(!reply){
             switch(route){
               case 'menu':

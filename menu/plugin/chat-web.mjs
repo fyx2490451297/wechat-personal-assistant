@@ -28,7 +28,7 @@ export function observe(ctx,input){
   const c=context(ctx);
   c.count=0;
   c.read=false;
-  c.blocked=privateText(input)||/菜单|库存|偏好|记餐|饮食|补货|家庭成员|私人|家庭数据|家庭记录|吃了什么|个人饮食|家庭菜谱|我家|微信号|家庭地址/.test(input)||/不要联网|不用联网|别联网|离线回答|不要上网|不要搜索|不许联网/.test(input);
+  c.blocked=privateText(input)||/菜单|库存|偏好|备忘|对话摘要|回复风格|记餐|饮食|补货|家庭成员|私人|家庭数据|家庭记录|吃了什么|个人饮食|家庭菜谱|我家|微信号|家庭地址/.test(input)||/不要联网|不用联网|别联网|离线回答|不要上网|不要搜索|不许联网/.test(input);
   if(c.blocked)return;
   if(!/https:\/\//i.test(input))return;
   const urls=input.match(/https:\/\/[^\s<>"'，。！？、；【】「」（）]+/gi)||[];
@@ -108,7 +108,7 @@ export function registerWeb(api,read=readPublic){
             const stop=signal?AbortSignal.any([deadline,signal]):deadline;
             if(search){
               const term=raw.normalize('NFKC');
-              if(c.read||term.length>100||privateText(term)||/[\p{C}@#=&%/\\:<>]|\d{7,}|[a-z\d_-]{30,}|菜单|家庭|我家|我的|吃了|饮食|记餐|偏好|采购建议|聊天记录|地址簿/iu.test(term))
+              if(c.read||term.length>100||privateText(term)||/[\p{C}@#=&%/\\:<>]|\d{7,}|[a-z\d_-]{30,}|菜单|家庭|我家|我的|吃了|饮食|记餐|偏好|备忘|对话摘要|回复风格|采购建议|聊天记录|地址簿/iu.test(term))
                 return reply('搜索条件不合适或本轮已读网页。请勿发送私人内容。');
 
               c.results=[];

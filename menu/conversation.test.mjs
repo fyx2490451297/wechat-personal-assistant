@@ -1,3 +1,4 @@
+import {notes,readNotes} from './plugin/notes.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,rmSync,writeFileSync} from 'node:fs';
@@ -55,6 +56,12 @@ test('conversation routing and owner-scoped lookups in a disposable home',async 
       const tool=tools.household_lookup({...ctx,...overrides});
       return (await tool.execute('test',{topics})).content[0].text;
     }
+    notes(root,agent,'个人备忘：'+agent,'note-'+agent);
+    const notesResult=JSON.parse(await ask({},['个人备忘','回复风格','家庭备忘']));
+    assert.equal(notesResult[0].data,'#1 '+agent);
+    assert.equal(notesResult[1].data,'自然');
+    assert.match(notesResult[2].data,/暂无/);
+    assert.match(await ask({},['确认共享 00000000']),/有效/);
     const result=JSON.parse(await ask({},['我的偏好','今日饮食','我的偏好']));
     assert.equal(result.length,2);
     assert.equal(result[0].data,agent);
@@ -72,4 +79,50 @@ test('conversation routing and owner-scoped lookups in a disposable home',async 
     assert.match(await ask(),/仅限/);
     row.state='active';save();
   }
+});
+
+test('private notes, styles, summaries and expiry stay per member',t=>{
+  const root=mkdtempSync(join(tmpdir(),'notes-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  let now=10000;
+  const ask=(q,id)=>notes(root,'main',q,id,now);
+  assert.equal(ask('可以帮我写个摘要吗'),undefined);
+  assert.match(ask('个人备忘：买梨','1'),/已保存/);
+  assert.match(ask('个人备忘：买梨','1'),/已经处理/);
+  assert.match(ask('个人备忘(1天)：买菜','2'),/已保存/);
+  assert.match(ask('保存摘要：测试摘要','3'),/已保存/);
+  assert.doesNotMatch(ask('个人备忘'),/摘要/);
+  assert.match(ask('对话摘要'),/测试摘要/);
+  assert.match(ask('回复风格：简洁','4'),/简洁/);
+  assert.equal(ask('回复风格'),'简洁');
+  assert.equal(readNotes(root,'family-01','回复风格'),'自然');
+  assert.doesNotMatch(readNotes(root,'family-01','个人备忘',now),/买梨/);
+  now+=86400000;
+  assert.doesNotMatch(ask('个人备忘'),/买菜/);
+  assert.match(ask('删除个人备忘 1','5'),/已删除/);
+  now+=30*86400000;
+  assert.match(ask('对话摘要'),/暂无/);
+  assert.match(ask('个人备忘：验证码','6'),/未保存/);
+  assert.match(ask('个人备忘(0天)：测试','7'),/有效期/);
+});
+
+test('shared notes require explicit confirmation by author',t=>{
+  const root=mkdtempSync(join(tmpdir(),'share-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const ask=(actor,text,id,now=100)=>notes(root,actor,text,id,now);
+  const draft=id=>ask('main','家庭备忘：周末聚餐',id).match(/确认共享 [a-f0-9]+/)[0];
+  const first=draft('1');
+  assert.match(ask('family-01','家庭备忘'),/暂无/);
+  assert.match(ask('family-01',first,'2'),/无效/);
+  assert.match(ask('main',first,'3',300100),/过期/);
+  const second=draft('4');
+  ask('main','取消共享','5');
+  assert.match(ask('main',second,'6'),/无效/);
+  const third=draft('7');
+  assert.match(ask('main',third,'8'),/已保存/);
+  assert.match(ask('main',third,'8'),/已经处理/);
+  assert.match(ask('family-01','家庭备忘'),/周末聚餐/);
+  assert.match(ask('family-01','删除家庭备忘 1','9'),/未找到/);
+  assert.match(ask('main','删除家庭备忘 1','10'),/已删除/);
+  assert.match(ask('family-01','家庭备忘'),/暂无/);
 });

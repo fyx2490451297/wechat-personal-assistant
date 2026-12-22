@@ -88,6 +88,7 @@ test('private preferences migrate on write and keep stable IDs on retries',t=>{
   const ask=(s,mid)=>preference(root,'main',s,mid);
   assert.equal(ask('我的偏好'),'少盐');
   assert.match(ask('请记住，我不吃香菜。','a'),/#2/);
+  assert.match(ask('记住我喜欢香菜'),/有冲突/);
   assert.match(ask('记住我不吃香菜'),/已保存为 #2/);
   assert.equal(ask('查看偏好'),'#1 少盐\n#2 我不吃香菜');
   assert.match(ask('把偏好 #1 改成 少油','b'),/已修改/);

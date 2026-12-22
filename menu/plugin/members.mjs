@@ -82,6 +82,16 @@ export function preference(root,agent,input,mid){
     if(!cmd.text||cmd.text.length>200)return '请填写 1 至 200 个字符。';
     if(/密码|验证码|密钥|令牌|身份证|银行卡|https?:\/\/|[\u0000-\u001f]/iu.test(cmd.text))
       return '未保存。请只发送偏好，不要包含敏感信息或链接。';
+    const polarity=text=>text.match(/^我(不喜欢|喜欢|爱吃|不吃)(.+)$/u);
+    const incoming=polarity(cmd.text);
+    if(incoming){
+      const conflict=items.find(x=>{
+        const previous=polarity(x.text);
+        return x.id!==cmd.id&&previous&&previous[2]===incoming[2]&&
+          previous[1].startsWith('不')!==incoming[1].startsWith('不');
+      });
+      if(conflict)return '与偏好 #'+conflict.id+'「'+conflict.text+'」有冲突。未保存。要替换请发「把偏好 '+conflict.id+' 改成 '+cmd.text+'」。';
+    }
     const same=items.find(x=>x.text===cmd.text);
     if(same)return '这条偏好已保存为 #'+same.id+'。';
   }
