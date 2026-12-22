@@ -142,7 +142,7 @@ export default {
           })).text;
           const mid=msg.MessageSidFull||msg.MessageSid;
           const route=direct(input,!!photo);
-          reply=dashboard(member,input)??preference(root,member,input);
+          reply=dashboard(member,input)??preference(root,member,input,mid);
           if(!reply){
             switch(route){
               case 'menu':

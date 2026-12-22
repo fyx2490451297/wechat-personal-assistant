@@ -77,3 +77,43 @@ test('channel health requires exact membership and every account online',t=>{
   for(const rows of [[a],[a,a],[a,{...b,running:false}],[a,{...b,lastError:'test'}],[a,{...b,accountId:'other'}]])
     assert.notEqual(health(rows),0);
 });
+
+test('private preferences migrate on write and keep stable IDs on retries',t=>{
+  const root=mkdtempSync(join(tmpdir(),'preferences-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const dir=join(root,'family','private','main');
+  mkdirSync(dir,{recursive:true});
+  const path=join(dir,'preference.json');
+  save(path,{text:'少盐'});
+  const ask=(s,mid)=>preference(root,'main',s,mid);
+  assert.equal(ask('我的偏好'),'少盐');
+  assert.match(ask('请记住，我不吃香菜。','a'),/#2/);
+  assert.match(ask('记住我不吃香菜'),/已保存为 #2/);
+  assert.equal(ask('查看偏好'),'#1 少盐\n#2 我不吃香菜');
+  assert.match(ask('把偏好 #1 改成 少油','b'),/已修改/);
+  assert.match(ask('删除偏好 2','c'),/已删除/);
+  assert.match(ask('请记住，我不吃香菜。','a'),/已经处理/);
+  assert.match(ask('记住偏好：早餐喝茶'),/#3/);
+  assert.match(ask('删除偏好 2'),/没有/);
+  assert.equal(ask('我的偏好'),'#1 少油\n#3 早餐喝茶');
+  assert.match(preference(root,'family-01','我的偏好'),/尚未/);
+  ask('清除偏好','d');
+  assert.match(ask('记住我喜欢清淡'),/#4/);
+  ask('清除偏好','d');
+  assert.equal(ask('我的偏好'),'#4 我喜欢清淡');
+  save(path,{version:4,text:'future'});
+  assert.throws(()=>ask('记住偏好：不可覆盖'),/Invalid/);
+});
+
+test('ordinary chat, question and sensitive content do not persist',t=>{
+  const root=mkdtempSync(join(tmpdir(),'preferences-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const ask=s=>preference(root,'main',s);
+  for(const s of ['我不吃香菜','记住我喜欢什么？','你记住我喜欢什么了吗','删除偏好 1？','记住偏好：一\n二'])
+    assert.equal(ask(s),undefined);
+  assert.match(ask('记住偏好：验证码'),/未保存/);
+  assert.match(ask('记住偏好：'+'x'.repeat(201)),/200/);
+  assert.match(ask('我的偏好'),/尚未/);
+  for(let i=0;i<12;i++)ask('记住偏好：'+i);
+  assert.match(ask('记住偏好：额外一项'),/最多/);
+});
