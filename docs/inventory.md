@@ -1,5 +1,12 @@
 # 微信共享食材库存
 
+## 自然语言草稿
+
+- 「今天买了两斤牛肉，十个鸡蛋，晚上用了三个鸡蛋」可同时预览已到家入库、消耗、报损。最多六项，同种食材合并。盘点不能与同一食材的增减混用。
+- 「拍照入库」和一张小票须在同条消息。先遮住个人信息，图片和需要解析的变动描述会交由配置的模型处理。不能确认重量或数量时请改发文字。模型可能识别错误，逐项核对后再发「确认库存 编号」。
+- 「做了蛋炒饭，两人份」走已有菜谱扣料预览。「帮我撤销上次库存变更」生成本人冲销预览。菜单变更不扣库存。
+- 确认后多条 Notion 记录逐项写入，可能部分完成。超时请核对库存流水，勿重复发送。模型不可直接提交或确认。
+
 ## 私聊操作
 
 - 两个已绑定微信都可以发「家庭库存」「库存大米」「鸡蛋还剩几个」「补货清单」「库存流水」。
@@ -24,7 +31,7 @@
 
 ```sh
 sudo install -d -m 755 /usr/local/lib/wechat-inventory
-sudo install -m 644 inventory/stock.py inventory/planner.py /usr/local/lib/wechat-inventory/
+sudo install -m 644 inventory/stock.py inventory/planner.py inventory/menu_edit.py /usr/local/lib/wechat-inventory/
 sudo install -m 644 inventory/wechat-inventory.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now wechat-inventory.service

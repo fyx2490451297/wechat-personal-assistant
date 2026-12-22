@@ -509,6 +509,31 @@ class Inventory:
         check(not e['action'].startswith('冲销'),'上次操作已是冲销，请按编号选择。')
         return '撤销本人上次操作 '+e['action']+'\n'+self.undo(actor,mid,e)
 
+    def batch(self,actor,mid,body):
+        parts=body.split(';')
+        check(1<=len(parts)<=6,'每次最多六项。')
+        rows=self.api.rows()
+        changes={}
+        lines=[]
+        for part in parts:
+            m=re.fullmatch(r'(入库|消耗|报损|盘点)(.+)',part)
+            check(m,'不支持的库存操作。')
+            action=m[1]
+            r,n=parse_item(rows,m[2])
+            key=r['id']
+            old=changes.get(key)
+            if old:
+                check(action!='盘点' and not old.get('counted'),'盘点和增减请分开发送。')
+            before=r if not old else dict(r,qty=old['qty'])
+            x=self.change(before,n,action)
+            if old:
+                x['row']=r
+                x['reserve']=max(0,old['reserve']-(n if action=='消耗' else 0))
+            x['counted']=action=='盘点'
+            changes[key]=x
+            lines.append(action+r['name']+fmt(n,r['unit']))
+        return '、'.join(lines)+'\n'+self.preview(actor,mid,'组合库存',list(changes.values()))
+
     def handle(self, actor, mid, text):
         check(re.fullmatch(r'main|family-[a-z0-9]{2,24}',actor) and mid and len(mid)<=256,'缺少成员或消息标识。')
         q = re.sub(r'\s+','',unicodedata.normalize('NFKC',text)).lower().rstrip('。?!')
@@ -518,6 +543,16 @@ class Inventory:
         if old:
             return '重复消息，未另建草稿。\n'+self.report(old)
         raw=unicodedata.normalize('NFKC',text).strip().rstrip('。?!')
+        if q.startswith('库存组合:'):
+            return self.batch(actor,mid,q.split(':',1)[1])
+        if raw.startswith(('改菜单:','确认菜单','取消菜单','撤销菜单')):
+            edit=runpy.run_path(str(Path(__file__).with_name('menu_edit.py')))
+            try:
+                return edit['handle'](self.db,self.api,actor,mid,raw,today())
+            except edit['MenuError'] as exc:
+                return str(exc)
+            except Exception:
+                return '菜单服务异常，请核对 Notion 原表，勿重复操作。'
         if raw.startswith(PLANNER['COMMANDS']):
             return PLANNER['weekly'](self,raw,dt.date.fromisoformat(today()))
         if q=='做饭帮助':

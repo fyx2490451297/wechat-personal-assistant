@@ -2,6 +2,7 @@ import {createConnection} from 'node:net';
 
 export function stockCommand(input){
   const q=input.normalize('NFKC').replace(/\s+/g,'').replace(/[。?!]+$/,'');
+  if(/^(?:改菜单:|(?:确认|取消|撤销)菜单[a-f0-9]{8}$)/.test(q))return true;
   if(/^(?:记餐|记早餐|记午餐|记晚餐|记加餐|我的饮食|我吃完了|我用完了)/.test(q))return false;
   if(/^(?:今天)?(?:多用了|多用掉了|补扣|扔掉了|扔了|丢掉了|丢了|又?买了).*\d/.test(q))return true;
   if(/^[\p{Script=Han}]{1,30}(?:吃完了|用完了|消耗记录|还剩\d.*)$/u.test(q))return true;
@@ -16,7 +17,7 @@ export function inventory(actor,mid,text){
     const socket=createConnection('/run/wechat-inventory/control');
     const fail=()=>{
       socket.destroy();
-      resolve('暂时无法确认结果，请稍后查「库存流水」，不要重复入库。');
+      resolve(text.includes('菜单')?'菜单结果未知，请核对 Notion 原表。':'暂时无法确认结果，请稍后查「库存流水」，不要重复入库。');
     };
     let result='';
     socket.setEncoding('utf8');

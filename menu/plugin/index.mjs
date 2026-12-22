@@ -1,3 +1,4 @@
+import {propose} from './actions.mjs';
 import {notes} from './notes.mjs';
 import {registerFamily} from './lookup.mjs';
 import {direct} from './routing.mjs';
@@ -144,6 +145,10 @@ export default {
           const mid=msg.MessageSidFull||msg.MessageSid;
           const route=direct(input,!!photo);
           reply=dashboard(member,input)??preference(root,member,input,mid)??notes(root,member,input,mid);
+          if(!reply&&mid){
+            reply=propose({input,image,complete:text=>estimate(text,'inventory draft'),
+              send:text=>inventory(member,mid,text)});
+          }
           if(!reply){
             switch(route){
               case 'menu':
@@ -165,7 +170,7 @@ export default {
                 break;
             }
           }
-          if(reply instanceof Promise)return reply.then(send);
+          if(reply instanceof Promise)return reply.then(send,()=>send('操作结果未知，请核对原始记录，勿重复提交。'));
           if(!reply)api.logger.info('family: conversational turn');
         }
       }catch{

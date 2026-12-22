@@ -54,6 +54,28 @@ class Tests(unittest.TestCase):
     def apply(self,q,actor='main'):
         return self.send('确认库存 '+self.draft(q,actor),actor)
 
+    def test_mixed_batch(self):
+        cmd='库存组合:入库大米2斤;入库鸡蛋10个;消耗鸡蛋3枚'
+        code=self.draft(cmd,'main','sample')
+        self.assertFalse(self.api.writes)
+        self.assertIn(code,self.send(cmd,'main','sample'))
+        with self.assertRaises(Reject):
+            self.send('确认库存 '+code,'family-01')
+        self.send('确认库存 '+code)
+        self.assertEqual(self.api.data['鸡蛋']['qty'],15000)
+        self.assertEqual(self.api.data['大米']['qty'],1650000)
+        self.send('确认库存 '+code)
+        self.assertEqual(len(self.api.writes),2)
+        self.apply('撤销库存 '+code)
+        self.assertEqual(self.api.data['鸡蛋']['qty'],8000)
+        self.assertEqual(self.api.data['大米']['qty'],650000)
+
+    def test_batch_rejections(self):
+        for q in ['入库鸡蛋1枚;消耗鸡蛋10枚','盘点鸡蛋2枚;入库鸡蛋1枚','入库鸡蛋1枚;确认库存12345678','入库鸡蛋1克']:
+            with self.assertRaises(Reject):
+                self.send('库存组合:'+q)
+        self.assertEqual(self.api.writes,[])
+
     def test_shared(self):
         code=self.draft('入库大米1.5公斤','main','msg')
         self.assertIn(code,self.send('入库大米1.5公斤','main','msg'))
