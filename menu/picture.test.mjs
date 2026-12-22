@@ -143,7 +143,7 @@ test('undelivered preview or non-exact consent cannot trigger a write',async t=>
   assert.deepEqual(f.sent,[]);
 });
 
-test('mobile pending order: one vision call, partial lines and no direct receipt',async t=>{
+test('mobile pending order: one vision call, partial lines and one confirmation',async t=>{
   const f=fixture(t);
   let calls=0;
   const reply=await f.picture('order',{image:async()=>{
@@ -160,43 +160,54 @@ test('mobile pending order: one vision call, partial lines and no direct receipt
   assert.match(reply,/香菜 20克/);
   assert.match(reply,/待核对.*嫩豆腐/);
   assert.doesNotMatch(reply,/保鲜袋/);
-  assert.match(await f.say('确认'),/尚未送达/);
-  assert.match(await f.say('入库'),/尚未送达/);
-  assert.deepEqual(f.sent,[]);
-  assert.match(await f.say('登记在途'),/直接回复/);
-  assert.deepEqual(f.sent,['库存图片:在途蒜头600克;在途香菜20克']);
-  await f.say('确认');
+  assert.match(reply,/可以按草稿入库吗/);
+  assert.doesNotMatch(reply,/在途|已到家|尚未送达/);
+  assert.deepEqual(f.sent,['库存图片:入库蒜头600克;入库香菜20克']);
+  await f.say('可以入库');
   assert.equal(f.sent[1],'确认库存 00000001');
 });
 
-test('order with a missing status, user-selected delivery and independent accounts',async t=>{
+test('order with a missing status, immediate preview and independent accounts',async t=>{
   const f=fixture(t);
   await f.picture('order',{image:async()=>JSON.stringify({kind:'order',items:[
     {name:'青菜',amount:'约1kg'},{name:'毛豆仁 250g/袋',count:2},{name:'冻鱼',amount:400,unit:'克'}
   ]})});
-  await f.say('已到家',{sessionKey:'two',member:'family-01'});
-  assert.deepEqual(f.sent,[]);
-  await f.say('已到家');
+  await f.say('可以',{sessionKey:'two',member:'family-01'});
+  assert.equal(f.sent.length,1);
   assert.equal(f.sent[0],'库存图片:入库青菜1000克;入库毛豆仁500克;入库冻鱼400克');
 });
 
-test('closed and invalid orders do not trigger any write',async t=>{
+test('all delivery states produce the same draft and can be cancelled',async t=>{
+  for(const status of ['已取消','待付款','配送中','已送达','退款']){
+    const f=fixture(t);
+    const reply=await f.picture('order',{image:async()=>JSON.stringify({kind:'order',status,items:[egg]})});
+    assert.match(reply,/可以按草稿入库吗/);
+    await f.say('算了');
+    assert.deepEqual(f.sent,['库存图片:入库鸡蛋10枚','取消库存 00000001']);
+  }
+});
+
+test('unmatched orders never invite confirmation',async t=>{
   const f=fixture(t);
-  assert.match(await f.picture('order',{image:async()=>JSON.stringify({kind:'order',status:'已取消',items:[egg]})}),/未生成草稿/);
-  await f.say('登记在途');
+  const reply=await f.picture('order',{stock:async()=>'没有可匹配的库存项，未记账。'});
+  assert.doesNotMatch(reply,/可以按草稿入库吗/);
+  await f.say('可以');
   assert.deepEqual(f.sent,[]);
+});
+
+test('invalid output does not create a draft',async t=>{
+  const f=fixture(t);
   assert.match(await f.picture('receipt',{image:async prompt=>prompt.includes('其他图片')?'{"kind":"receipt"}':'bad'}),/格式异常/);
   assert.deepEqual(f.sent,[]);
 });
 
-test('explicit photo mode still validates delivery and disallows suggested deductions',async t=>{
+test('explicit photo mode ignores delivery and disallows suggested deductions',async t=>{
   const f=fixture(t);
   const explicit=items=>f.say('[图片]',{photo:{count:1},explicitReceipt:true,waiting:true,
     image:async()=>JSON.stringify(items)});
   assert.match(await explicit([{...egg,action:'消耗'}]),/未生成草稿/);
-  assert.match(await explicit({kind:'order',status:'配送中',items:[egg]}),/登记在途/);
-  assert.equal(f.sent.length,0);
-  await f.say('算了');
-  assert.match(await explicit([egg]),/直接回复/);
+  assert.match(await explicit({kind:'order',status:'配送中',items:[egg]}),/可以按草稿入库吗/);
   assert.deepEqual(f.sent,['库存图片:入库鸡蛋10枚']);
+  await f.say('可以');
+  assert.equal(f.sent[1],'确认库存 00000001');
 });

@@ -63,8 +63,6 @@ export function conversations(clock=Date.now){
     const supplement=state.supplement;
     state.supplement=null;
     const last=state.active;
-    const order=state.order;
-    state.order=null;
     const previous=state.picture;
     state.active=null;
     state.picture=null;
@@ -87,6 +85,7 @@ export function conversations(clock=Date.now){
       }
       if(state.drafts.length!==1)return text+'\n有多份待处理草稿，请按上面的具体指令操作。';
       state.active=drafts[0];
+      if(photoMode==='入库')return text+'\n可以按草稿入库吗？可直接回复「可以」或「算了」。';
       return text+'\n也可直接回复「确认」或「算了」。';
     }
     const sendBatch=async list=>{
@@ -110,7 +109,6 @@ export function conversations(clock=Date.now){
         catch{log('vision-error');return '图片读取失败，未生成草稿。请检查图片是否过期，稍后再试。';}
         try{
           result=parse(raw);
-          if(data?.status)result={...result,status:data.status,items:Array.isArray(result)?result:result.items};
         }
         catch{log('json-error');return '识别结果格式异常，未生成草稿。请截取商品列表重试。';}
       }
@@ -120,11 +118,7 @@ export function conversations(clock=Date.now){
       catch{log('schema-error');return '没有读到商品列表，未生成草稿。请发送订单详情页。';}
       log((r.order?'order':'receipt')+' accepted='+r.items.length+' missing='+r.missing.length+' ignored='+r.ignored);
       const summary=describe(r);
-      if(r.closed||!r.items.length||r.items.length>6)return summary;
-      if(r.order){
-        state.order={...r,until:now+30*minute};
-        return summary;
-      }
+      if(!r.items.length||r.items.length>6)return summary;
       return summary+'\n'+await prepare(r,'入库');
     }
     async function handleImage(getImage,kind,data){
@@ -200,22 +194,12 @@ export function conversations(clock=Date.now){
       if(!mid)return;
       if(waiting&&!image)return;
       if(explicitReceipt&&image)return receive(image,'receipt');
-      if(!image&&order&&order.until>now){
-        if(no.test(q))return '已放弃订单，库存未变。';
-        if(/^(登记在途|在途|记在途|记为在途)$/.test(q))return prepare(order,'在途');
-        if(/^(已到家|已收到|已送达|入库)$/.test(q)&&!order.pending)return prepare(order,'入库');
-        if(yes.test(q)||/^(已到家|已收到|已送达|入库)$/.test(q)){
-          state.order=order;
-          return order.pending?'截图显示尚未送达，请先发「登记在途」或重新发送已送达订单。':'请明确回复「登记在途」或「已到家」，此步只生成草稿。';
-        }
-      }
       if(!image&&/^(开启|关闭)(图片自动识别|自动识图)$/.test(q))return setting(root,member,q);
       if(valid&&supplement&&supplement>now&&image&&photo.count===1&&!waiting){
         return (async()=>{
           let list;
           try{
             const more=recognize(parse(await image(extract)),'receipt');
-            if(more.order)return '手机订单请单独发送，不与已到家的小票合并。原草稿未变。';
             if(more.missing.length)throw Error('missing');
             const added=more.items.map(({name,unit,amount})=>({name,unit,amount,action:'入库'}));
             batch(added,true);
@@ -247,6 +231,11 @@ export function conversations(clock=Date.now){
         if(d)remove(d);
         return;
       }
+      if(q==='可以入库'&&(last||state.drafts.length)){
+        if(!valid||last.photoMode!=='入库'||supplement)return stale;
+        remove(last);
+        return Promise.resolve(dispatch(last,true));
+      }
       if(supplement&&yes.test(q))return stale;
       if((yes.test(q)||no.test(q))&&(last||state.drafts.length)){
         if(!valid||q==='确认入库'&&last.type!=='库存'||q==='确认记录'&&last.type!=='记餐'||q==='确认保存'&&last.type!=='菜谱'||q==='取消入库'&&last.type!=='库存')return stale;
@@ -254,7 +243,7 @@ export function conversations(clock=Date.now){
         return Promise.resolve(dispatch(last,yes.test(q)));
       }
       if(q==='取消入库')return '当前没有可直接取消的小票。已有库存草稿请发「取消库存 编号」。';
-      if(valid&&last.items&&last.photoMode!=='在途'&&/^(再加一张|补一张|补充小票|再加一张小票)$/.test(q)){
+      if(valid&&last.items&&/^(再加一张|补一张|补充小票|再加一张小票)$/.test(q)){
         state.supplement=Math.min(last.until,now+2*minute);
         state.active=last;
         return '请在两分钟内再发一张小票，将重新预览合并后的清单。';
@@ -268,7 +257,7 @@ export function conversations(clock=Date.now){
       }
     }
     return {reply:intercept(),track,disarm(){
-        if(current()){state.active=null;state.picture=null;state.order=null;}
+        if(current()){state.active=null;state.picture=null;}
       },
       stock:async cmd=>{
         if(cmd.startsWith('库存组合:')){
