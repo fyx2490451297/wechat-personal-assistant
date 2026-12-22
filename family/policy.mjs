@@ -32,7 +32,7 @@ export function plan(cfg,rows,root){
     entries[agent]={workspace:join(root,'workspace-'+agent),agentDir:join(root,'agents',agent,'agent'),
       // Minimal filters plugin tools before allow is evaluated. Keep an explicit tool list.
       tools:agent==='family-01'&&state==='active'?
-        {profile:'full',allow:['session_status','household_weather','household_search','household_read']}:{profile:'minimal',allow:['session_status']}};
+        {profile:'full',allow:['session_status','household_weather','household_search','household_read','household_lookup']}:{profile:'minimal',allow:['session_status']}};
   }
   const bindings=(cfg.bindings||[]).filter(b=>b.match?.channel!==channel);
   for(const row of rows.filter(r=>r.state==='active')){

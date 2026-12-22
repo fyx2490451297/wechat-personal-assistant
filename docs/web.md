@@ -20,7 +20,7 @@
 
 网页读取只支持公网 HTTPS 默认端口和静态 HTML、纯文本。每次跳转重新校验，最多三次，不带 Cookie。登录、验证码、需要脚本渲染或超过 1 MB 的页面可能无法读取。模型最多收到正文开头 5500 个字符，较长内容请打开来源。未开启通用浏览器、文件操作或命令执行权限。
 
-部署时以服务账号执行 `python3 menu/install-places.py`，安装校验过的[和风天气地区表](https://github.com/qwd/LocationList)，按家庭插件原有流程更新整个目录。主账号的 `tools.alsoAllow` 加入 `household_weather`、`household_search`、`household_read`，首位家人通过成员策略仅允许这三项和 `session_status`。验证普通聊天时要检查工具清单并实际问一次带伞建议。HTML 解析复用服务账号安装的 OpenClaw 所带的 parse5。升级后用两个账号分别检查搜索、天气和网页读取，并确认内网链接被拒绝。
+部署时以服务账号执行 `python3 menu/install-places.py`，安装校验过的[和风天气地区表](https://github.com/qwd/LocationList)，按家庭插件原有流程更新整个目录。主账号的 `tools.alsoAllow` 加入 `household_weather`、`household_search`、`household_read` 和 `household_lookup`，首位家人通过成员策略仅允许这四项和 `session_status`。验证普通聊天时要检查工具清单并实际问一次带伞建议。HTML 解析复用服务账号安装的 OpenClaw 所带的 parse5。升级后用两个账号分别检查搜索、天气和网页读取，并确认内网链接被拒绝。
 
 ## 上海天气早报
 

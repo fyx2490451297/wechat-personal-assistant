@@ -1,6 +1,6 @@
 # 微信只读菜单
 
-启用 family-menu 后，绑定账号可在微信私聊发送「菜单」「下周二午餐」「12月22日便当吃什么」「12月21日晚餐」。回复含北京时间的同步时间。无日期的“菜单”展示当前已授权周，其他未指定日期的餐次查询默认今天。周几以北京时间为准。未覆盖的日期和待定餐次不推测。仅支持一个周菜单页，换周需由管理员更换页面授权与 page 文件。
+启用 family-menu 后，绑定账号可在微信私聊发送「菜单」「下周二午餐」「12月22日便当吃什么」「12月21日晚餐」。发送 `/menu` 可直接查看带同步时间的菜单。无日期的“菜单”展示当前已授权周，其他未指定日期的餐次查询默认今天。周几以北京时间为准。未覆盖的日期和待定餐次不推测。仅支持一个周菜单页，换周需由管理员更换页面授权与 page 文件。
 
 ## 同步与权限
 
@@ -21,7 +21,7 @@ systemctl show wechat-menu.service -p Result -p ConditionResult
 
 v0.3.0 起先按[家庭成员部署说明](../docs/family.md)完成 prepare，再安装当前插件。缺少成员登记或私聊路由不匹配时拒绝访问。
 
-在服务账户下从仓库根目录执行。更新前核对本地插件源码。插件在 reply_dispatch 处理查询，校验渠道和已绑定用户，不向模型提供通用 Notion 工具。普通聊天继续沿用原来的模型。
+在服务账户下从仓库根目录执行。更新前核对本地插件源码。插件在 reply_dispatch 校验私聊身份，保留明确的操作和确认指令。普通提问和追问交给模型处理，模型可用 household_lookup 查询家庭数据。按[对话升级说明](../docs/family.md#对话插件升级)核对工具权限和工作区指引。
 
 ```sh
 node --test menu/test.mjs
@@ -36,4 +36,4 @@ bash scripts/setup.sh --status
 
 本实例使用自动送达最终回复。Codex 的默认私聊模式可能只允许消息工具发言，导致插件查表成功但不发送。若日志出现 delivery suppressed，检查消息送达策略。
 
-在微信查询相邻的晚餐与便当，核对来源和同步时间。查看服务日志中的 menu: read-only lookup 可确认由插件应答。停用方法为 openclaw plugins disable family-menu，并由管理员执行 sudo systemctl disable --now wechat-menu.timer。
+在微信查询相邻的晚餐与便当，核对来源和同步时间。查看服务日志中的 `family: read-only lookup` 可确认模型调用了只读查询。停用方法为 openclaw plugins disable family-menu，并由管理员执行 sudo systemctl disable --now wechat-menu.timer。

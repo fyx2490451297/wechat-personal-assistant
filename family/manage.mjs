@@ -1,4 +1,4 @@
-import {existsSync,mkdirSync,writeFileSync,chmodSync,readdirSync,copyFileSync,realpathSync} from 'node:fs';
+import {readFileSync,existsSync,mkdirSync,writeFileSync,chmodSync,readdirSync,copyFileSync,realpathSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {createRequire} from 'node:module';
@@ -86,7 +86,8 @@ async function main(){
     apply(rows,route);
     for(const path of [ws,state]) mkdirSync(path,{recursive:true,mode:0o700});
     const instructions=join(ws,'AGENTS.md');
-    if(!existsSync(instructions))writeFileSync(instructions,'这是独立家庭成员的私人会话。只使用当前会话的信息，不推断其他成员的个人记录。菜单由只读插件提供，未查到时不要猜测；不执行账本写入、文件读取或服务器操作。\n');
+    if(!existsSync(instructions))writeFileSync(instructions,'这是独立家庭成员的私人会话。只使用当前会话和本人授权查询的信息，不推断其他成员的个人记录。家庭数据由授权只读工具提供，未查到时不要猜测；不执行账本写入、文件读取或服务器操作。\n'+
+      readFileSync(new URL('./assistant.md',import.meta.url),'utf8'));
     console.log(agent+' prepared. No QR login started.');return;
   }
   check(rows,'Run prepare first');

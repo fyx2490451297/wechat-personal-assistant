@@ -15,7 +15,7 @@ systemctl --user restart openclaw-gateway
 bash scripts/setup.sh --status
 ```
 
-prepare 不发起扫码。初次运行将当前唯一微信登记到 main，创建独立成员空间并设置私聊隔离，限制会话仅 self，关闭普通跨 Agent 访问和文本管理命令。Codex 使用 agent 级目录，默认继承主账号的模型认证与额度。待绑定成员仅允许 session_status，首位家人绑定后另允许只读天气、搜索和网页工具 household_weather、household_search、household_read。共享实例提供应用层隔离，操作系统管理员仍能读取底层数据，不能作为相互不信任用户的强安全边界。
+prepare 不发起扫码。初次运行将当前唯一微信登记到 main，创建独立成员空间并设置私聊隔离，限制会话仅 self，关闭普通跨 Agent 访问和文本管理命令。Codex 使用 agent 级目录，默认继承主账号的模型认证与额度。待绑定成员仅允许 session_status，首位家人绑定后另允许天气、搜索、网页读取和家庭只读查询工具 household_weather、household_search、household_read、household_lookup。共享实例提供应用层隔离，操作系统管理员仍能读取底层数据，不能作为相互不信任用户的强安全边界。
 
 ## 新增与解绑
 
@@ -39,3 +39,12 @@ bash scripts/setup.sh --status
 4. 重启后复查两条私聊、偏好和账号状态。解绑仅在成员同意时实测。
 
 通过 `bash tests/check.sh` 离线检查。模拟扫码使用一次性目录和虚拟服务，不访问真实微信或修改部署。
+
+## 对话插件升级
+
+1. 先备份现有插件、配置和工作区。按[菜单插件部署说明](../menu/README.md#插件与验证)安装完整插件目录，确认清单中有 `household_lookup`。
+2. 将主账号 `tools.alsoAllow` 中原有条目保留，追加 `household_lookup`。首位已绑定成员的 `tools.allow` 也追加该项。后续成员管理脚本会维护首位成员的清单，主账号继续由管理员维护。
+3. 将[家庭助手指引](../family/assistant.md)合并到主账号和首位已授权成员各自的工作区 AGENTS.md，保留独立的隐私规则和已有偏好。不要覆盖整个工作区或把真实资料提交到 Git。
+4. 执行 `openclaw config validate` 后重启网关。用两个账号分别测试「今晚吃什么？只有十分钟，想吃清淡点」和「第二个换个简单的」，确认先查询再回答。另测 `/menu` 快查。不要用真实写入操作做冒烟测试。
+
+家庭查询只接受预设主题，每次最多五项。查询时重新校验微信私聊、账号绑定和成员身份。模型只能读取授权摘要，库存变更和记餐确认仍通过用户指令处理。

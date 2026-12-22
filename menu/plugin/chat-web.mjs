@@ -22,12 +22,13 @@ function publicLink(raw){
 }
 
 // Only remember the URLs, never the private message or fetched page.
+export function protect(ctx){context(ctx).blocked=true;}
 export function observe(ctx,input){
   if(!active(ctx)||typeof input!=='string')return;
   const c=context(ctx);
   c.count=0;
   c.read=false;
-  c.blocked=privateText(input)||/家庭成员|私人|家庭数据|家庭记录|吃了什么|个人饮食|家庭菜谱|我家|微信号|家庭地址/.test(input)||/不要联网|不用联网|别联网|离线回答|不要上网|不要搜索|不许联网/.test(input);
+  c.blocked=privateText(input)||/菜单|库存|偏好|记餐|饮食|补货|家庭成员|私人|家庭数据|家庭记录|吃了什么|个人饮食|家庭菜谱|我家|微信号|家庭地址/.test(input)||/不要联网|不用联网|别联网|离线回答|不要上网|不要搜索|不许联网/.test(input);
   if(c.blocked)return;
   if(!/https:\/\//i.test(input))return;
   const urls=input.match(/https:\/\/[^\s<>"'，。！？、；【】「」（）]+/gi)||[];
