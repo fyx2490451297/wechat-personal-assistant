@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {propose,batch} from './plugin/actions.mjs';
+import {propose,batch,receiptFlow} from './plugin/actions.mjs';
 import {stockCommand} from './plugin/inventory.mjs';
 
 const send=text=>{assert.ok(stockCommand(text),text);return text;};
@@ -20,9 +20,9 @@ test('natural purchase and usage become one preview, not an execution',async()=>
 
 test('photographs require an explicit request and can only propose additions',async()=>{
   assert.equal(ask('',{image:async()=>{throw Error();}}),undefined);
-  assert.match(ask('拍照入库'),/附一张/);
+  assert.match(ask('拍照入库'),/单独发一张/);
   assert.match(await ask('拍照入库',{image:async()=>JSON.stringify([egg])}),/入库鸡蛋10个/);
-  assert.match(await ask('小票入库',{image:async()=>JSON.stringify([{...egg,action:'消耗'}])}),/没有生成/);
+  assert.match(await ask('小票入库',{image:async()=>JSON.stringify([{...egg,action:'消耗'}])}),/未生成/);
 });
 
 test('malformed or injected model responses do not reach the socket',async()=>{
@@ -40,4 +40,27 @@ test('menu previews are anchored in Shanghai and confirmation needs a code',()=>
   assert.equal(ask('确认菜单 abcd1234'),'确认菜单 abcd1234');
   for(const s of ['今晚吃什么','帮我把晚餐换成清淡一点的，有什么建议？','确认菜单','如果买了三个鸡蛋','不要把明晚换成鱼','买了三个鸡蛋吗？'])
     assert.equal(ask(s),undefined);
+});
+
+test('receipt wait is scoped, one-shot and expires after two minutes',()=>{
+  const flow=receiptFlow();
+  const step=(input,extra={})=>flow({input,sessionKey:'a',mid:'msg',now,...extra});
+  const photo={count:1};
+  assert.match(step('拍照入库').reply,/2 分钟/);
+  assert.equal(step('',{sessionKey:'b',photo}),undefined);
+  assert.equal(step('[图片]',{photo,now:now+119999}).receipt,true);
+  assert.equal(step('',{photo}),undefined);
+  step('小票入库');
+  assert.match(step('',{photo,now:now+120000}).reply,/超时/);
+  step('识别入库');
+  assert.match(step('取消入库').reply,/已取消/);
+  assert.equal(step('',{photo}),undefined);
+  step('拍照入库');
+  assert.equal(step('今天天气'),undefined);
+  assert.equal(step('',{photo}),undefined);
+  assert.equal(step('拍照入库',{busy:()=>'先记餐'}).reply,'先记餐');
+  assert.equal(step('',{photo}),undefined);
+  step('拍照入库');
+  assert.match(step('',{photo:{count:2}}).reply,/一次只支持/);
+  assert.equal(step('',{photo}),undefined);
 });

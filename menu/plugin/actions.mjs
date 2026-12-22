@@ -25,6 +25,35 @@ function menuDay(word,now){
   return new Date(today.getTime()+day*delta).toISOString().slice(0,10);
 }
 
+const receiptCommand=/^(拍照入库|小票入库|识别入库)$/;
+const instructions='请在 2 分钟内单独发一张小票照片，先遮住个人信息。发「取消入库」或其他文字会结束等待。';
+
+// Only retain a verified session key and a deadline. Consume before async OCR.
+export function receiptFlow(){
+  const pending=new Map();
+  return ({sessionKey,input,photo,mid,busy,now=Date.now()})=>{
+    const key=sessionKey.toLowerCase();
+    const q=input.normalize('NFKC').trim().replace(/[。!]$/,'');
+    const until=pending.get(key);
+    pending.delete(key);
+    for(const [k,end] of pending)if(end<=now)pending.delete(k);
+    if(/^(取消入库|取消拍照入库|取消小票入库)$/.test(q)||(until&&q==='取消'))
+      return {reply:until>now?'已取消等待小票。':'当前没有等待中的小票。已有库存草稿请发「取消库存 编号」。'};
+    const start=receiptCommand.test(q);
+    if(!start&&!(until&&photo))return;
+    if(!mid)return {reply:'缺少消息编号，请重新发送「拍照入库」。'};
+    if(!start&&until<=now)return {reply:'等待已超时，未识别图片。请重新发送「拍照入库」。'};
+    const conflict=busy?.();
+    if(conflict)return {reply:conflict};
+    if(!photo){
+      pending.set(key,now+120000);
+      return {reply:instructions};
+    }
+    if(photo.count!==1)return {reply:'一次只支持一张图，请重新发「拍照入库」再发一张照片。'};
+    return {receipt:true};
+  };
+}
+
 export function propose({input,image,complete,send,now=Date.now()}){
   const q=input.normalize('NFKC').trim().replace(/[。!]$/,'');
   if(/^(确认|撤销|取消)菜单\s*[a-f0-9]{8}$/.test(q))return send(q);
@@ -42,8 +71,8 @@ export function propose({input,image,complete,send,now=Date.now()}){
   }
   // Keep exact, single-item purchase commands usable without a model.
   if(/^(今天)?又?买了(?:[\u4e00-\u9fff]{1,16}\d+(?:\.\d+)?(?:克|公斤|千克|斤|枚|个|毫升|升)|\d+(?:\.\d+)?(?:克|公斤|千克|斤|枚|个|毫升|升)[\u4e00-\u9fff]{1,16})$/.test(q))return send(q);
-  const photo=/^(拍照入库|小票入库|识别入库)$/.test(q);
-  if(photo&&!image)return '请在同一条消息中附一张小票照片并注明「拍照入库」，先遮住个人信息。';
+  const photo=receiptCommand.test(q);
+  if(photo&&!image)return instructions;
   if(!photo&&(image||q.length>300||!/^(?:(?:今天|刚刚|刚才|刚|早上|中午|晚上|我|帮我|请|去超市|从超市|在超市|又|已经|家里|库存[, :]*))*(?:买了|买回了|采购了|用掉了|用了|消耗了|扔了|丢了|报损了|入库了|盘点一下)/u.test(q)))return;
   if(!photo&&/密码|验证码|身份证|银行卡|https?:|[\r\n]/iu.test(q))return clarify;
   return (async()=>{
@@ -52,7 +81,7 @@ export function propose({input,image,complete,send,now=Date.now()}){
       const raw=photo?await image(prompt+'仅提取小票明确标注实际数量与单位的入库条目，价格不是数量。'):
         await complete(prompt+'用户原文：'+JSON.stringify(q));
       command=batch(JSON.parse(raw.trim()),photo);
-    }catch{return clarify;}
+    }catch{return photo?'没能从小票中确认食材、数量和单位，未生成草稿。可重新发「拍照入库」或改用文字。':clarify;}
     const result=await send(command);
     return (photo?'照片识别':'文字识别')+'，请核对每项数量和单位。\n'+result;
   })();

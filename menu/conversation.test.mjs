@@ -48,6 +48,30 @@ test('conversation routing and owner-scoped lookups in a disposable home',async 
     const user=agent==='main'?'alice':'bob';
     const sessionKey=['agent',agent,'openclaw-weixin',account,'direct',user].join(':');
     const ctx={agentId:agent,sessionKey,accountId:account};
+    const mediaDir=join(root,'media','inbound');
+    mkdirSync(mediaDir,{recursive:true});
+    const path=join(mediaDir,'sample.png');
+    writeFileSync(path,'fixture');
+    let replies=[],calls=0;
+    const delivery={dispatcher:{sendFinalReply({text}){replies.push(text);return true;},
+      getQueuedCounts(){return {};}},recordProcessed(){},markIdle(){}};
+    const post=(RawBody,mid,media=[])=>run({ctx:{Provider:'openclaw-weixin',ChatType:'direct',
+      AccountId:account,SenderId:user,SessionKey:sessionKey,RawBody,MessageSid:mid,media}},delivery);
+    const api={config:{agents:{defaults:{model:{primary:'openai/test'}}}},
+      runtime:{mediaUnderstanding:{async describeImageFileWithModel(args){
+        assert.equal(args.filePath,path);
+        calls++;
+        return {text:'[]'};
+      }}},on(k,f){if(k==='reply_dispatch')run=f;},logger:{info(){},warn(){}}};
+    plugin.register(api);
+    await post('拍照入库','start');
+    assert.match(replies.at(-1),/单独发一张/);
+    await post('[图片]','photo',[{kind:'image',path}]);
+    assert.equal(calls,1);
+    assert.match(replies.at(-1),/未生成草稿/);
+    await post('拍照入库','again');
+    await post('取消入库','cancel');
+    assert.match(replies.at(-1),/已取消/);
     for(const RawBody of prompts){
       const msg={Provider:'openclaw-weixin',ChatType:'direct',AccountId:account,SenderId:user,SessionKey:sessionKey,RawBody};
       assert.equal(await run({ctx:msg},{}),undefined,RawBody);

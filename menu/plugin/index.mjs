@@ -1,4 +1,4 @@
-import {propose} from './actions.mjs';
+import {propose,receiptFlow} from './actions.mjs';
 import {notes} from './notes.mjs';
 import {registerFamily} from './lookup.mjs';
 import {direct} from './routing.mjs';
@@ -6,10 +6,10 @@ import {observe,registerWeb,remember} from './chat-web.mjs';
 import {registerWeather} from './weather-chat.mjs';
 import {web} from './web.mjs';
 import {dashboard} from './dashboard.mjs';
-import {assist} from './recipe-import.mjs';
+import {assist,recipeWaiting} from './recipe-import.mjs';
 import {recipes} from './recipes.mjs';
 import {inventory} from './inventory.mjs';
-import {meals} from './meals.mjs';
+import {meals,mealWaiting} from './meals.mjs';
 import {fingerprint} from './members.mjs';
 import {dirname} from 'node:path';
 import {realpathSync} from 'node:fs';
@@ -96,6 +96,7 @@ export function inboundImage(msg){
 export default {
   id:'family-menu',name:'Family Menu',
   register(api){
+    const receipt=receiptFlow();
     registerFamily(api,query);
     registerWeather(api);
     registerWeb(api);
@@ -143,10 +144,15 @@ export default {
             signal:AbortSignal.timeout(purpose==='family recipe preview'?90000:60000)
           })).text;
           const mid=msg.MessageSidFull||msg.MessageSid;
+          const step=receipt({sessionKey:scope.sessionKey,input,photo,mid,busy:()=>{
+            if(recipeWaiting(root,member))return '还在等待菜谱截图，请先发「取消导入菜谱」，再发「拍照入库」。';
+            if(mealWaiting(root,member))return '还在等待记餐照片，请先发「取消记餐」，再发「拍照入库」。';
+          }});
+          if(step?.reply)return send(step.reply);
           const route=direct(input,!!photo);
-          reply=dashboard(member,input)??preference(root,member,input,mid)??notes(root,member,input,mid);
+          if(!step?.receipt)reply=dashboard(member,input)??preference(root,member,input,mid)??notes(root,member,input,mid);
           if(!reply&&mid){
-            reply=propose({input,image,complete:text=>estimate(text,'inventory draft'),
+            reply=propose({input:step?.receipt?'拍照入库':input,image,complete:text=>estimate(text,'inventory draft'),
               send:text=>inventory(member,mid,text)});
           }
           if(!reply){

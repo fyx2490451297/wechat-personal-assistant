@@ -6,6 +6,9 @@ import {join} from 'node:path';
 import {save,readJson,validAgent} from './members.mjs';
 
 const waiting=new Map();
+export function recipeWaiting(root,actor){
+  return photoState(root,actor).until()>Date.now();
+}
 function photoState(root,actor){
   if(!validAgent(actor))throw Error('member');
   if(!root)return {until:()=>waiting.get(actor),clear:()=>waiting.delete(actor),arm:t=>waiting.set(actor,t)};
