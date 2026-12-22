@@ -54,7 +54,7 @@ export function dialogue(api,authorize=verified,clock=Date.now){
     turns.set(k,turn);
     setTimeout(()=>{if(turns.get(k)===turn)turns.delete(k);},180000).unref?.();
   }
-  api.registerTool?.(ctx=>{
+  const factory=ctx=>{
     const k=key(ctx),bound=turns.get(k);
     return {name:'household_draft',label:'家庭操作草稿',parameters,
       description:'仅在本人明确要求变更或陈述实际变动时生成一次预览。库存传 items，菜单/记餐传 date、slot、dish，做饭按菜谱扣库存传 dish、people。仅传对应字段。不要猜数量。咨询、建议和假设不调用。不能确认或执行。',
@@ -85,12 +85,35 @@ export function dialogue(api,authorize=verified,clock=Date.now){
           return result(preview.text);
         }catch{return result('无法核实草稿，请勿声称操作成功。');}
       }};
-  },{name:'household_draft',optional:true});
+  };
+  api.registerTool?.(factory,{name:'household_draft',optional:true});
+
+  // Some isolated workspaces have no plugin tool projection. Only accept a complete
+  // structured preview on the verified active turn, under the same explicit grant.
+  async function renderPlan(event,ctx,k,t){
+    const reply=text=>({payload:{...event.payload,text}});
+    const failed='没有生成草稿。请说明食材和数量，或使用明确指令。';
+    const policy=api.config?.agents?.entries?.[t?.agent]?.tools;
+    if(!t||t.agent!=='family-01'||ctx.channelId!=='openclaw-weixin'||key(ctx)&&key(ctx)!==k||
+      !policy?.allow?.includes('household_draft')||policy.deny?.includes('household_draft')||
+      t.used||!t.flow.current()||t.until<=clock())return reply(failed);
+    try{
+      const raw=event.payload.text.trim().slice('【家庭草稿】'.length);
+      if(raw.length>1500)return reply(failed);
+      const tool=factory({sessionKey:k,agentId:t.agent,accountId:ctx.accountId,runId:event.runId});
+      const response=await tool.execute('preview',JSON.parse(raw));
+      if(turns.get(k)!==t||!t.flow.current())return {cancel:true};
+      const p=t.preview;
+      t.preview=null;
+      return reply(p?p.arm():response.content[0].text);
+    }catch{return reply(failed);}
+  }
 
   // The model may summarize advice. Use the service's exact values for confirmations.
   api.on('reply_payload_sending',(event,ctx)=>{
     if(event.kind!=='final'||!event.payload?.text)return;
     const k=key(event)||key(ctx),t=turns.get(k),p=t?.preview;
+    if(event.payload.text.trim().startsWith('【家庭草稿】'))return renderPlan(event,ctx,k,t);
     if(!p||!t.flow.current()||t.until<=clock()||ctx.channelId!=='openclaw-weixin')return;
     if(t.run&&event.runId&&t.run!==event.runId)return;
     if(!(t.run&&event.runId===t.run)&&!event.payload.text.includes(p.marker))return;

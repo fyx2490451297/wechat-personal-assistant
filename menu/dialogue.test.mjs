@@ -123,3 +123,28 @@ test('following up on tomorrow does not revise the purchase',async t=>{
   assert.equal(f.turn('明晚换成第二个方案'),undefined);
   assert.equal(f.calls.length,1);
 });
+
+test('isolated workspace uses only authorized structured previews on the matching turn',async()=>{
+  let hook;
+  const calls=[];
+  const policy={allow:['household_draft']};
+  const open=dialogue({logger:{info(){}},config:{agents:{entries:{'family-01':{tools:policy}}}},
+    on(_,handler){hook=handler;}},c=>c.accountId==='two');
+  const member={sessionKey:'agent:family-01:openclaw-weixin:two:direct:bob',agentId:'family-01',
+    channelId:'openclaw-weixin',accountId:'two'};
+  const post=(args,who=member)=>hook({kind:'final',sessionKey:member.sessionKey,
+    payload:{text:'【家庭草稿】'+JSON.stringify(args)}},who);
+  open(member,{current:()=>true,stage:async cmd=>{
+    calls.push(cmd);
+    return {text:preview,arm:()=>preview+'请核对'};
+  }});
+  await post(purchase,ctx);
+  await post({...purchase,code:'abcd1234'});
+  policy.allow=[];
+  await post(purchase);
+  assert.deepEqual(calls,[]);
+  policy.allow=['household_draft'];
+  assert.match((await post(purchase)).payload.text,/请核对/);
+  await post(purchase);
+  assert.deepEqual(calls,['库存组合:入库鸡蛋2个']);
+});
