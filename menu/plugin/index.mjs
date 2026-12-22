@@ -1,3 +1,4 @@
+import {dialogue} from './dialogue.mjs';
 import {conversations} from './conversation.mjs';
 import {propose,receiptFlow} from './actions.mjs';
 import {notes} from './notes.mjs';
@@ -99,7 +100,8 @@ export default {
   register(api){
     const receipt=receiptFlow();
     const begin=conversations();
-    registerFamily(api,query);
+    const open=dialogue(api);
+    registerFamily(api,query,begin.recent);
     registerWeather(api);
     registerWeb(api);
     api.logger.info('menu: registering reply_dispatch');
@@ -131,6 +133,7 @@ export default {
           reply='身份或会话未通过验证，请联系家庭管理员。';
         }else{
           const scope={agentId:member,sessionKey:msg.SessionKey||event.sessionKey};
+          open(scope);
           observe(scope,input);
           const photo=inboundImage(msg);
           const image=photo?async prompt=>{
@@ -171,7 +174,7 @@ export default {
           const route=direct(input,!!photo);
           if(!step?.receipt)reply=dashboard(member,input)??preference(root,member,input,mid)??notes(root,member,input,mid);
           if(!reply&&mid){
-            reply=propose({input:step?.receipt?'拍照入库':input,image,complete:text=>estimate(text,'inventory draft'),
+            reply=propose({input:step?.receipt?'拍照入库':input,image,
               send:flow.stock});
           }
           if(!reply){
@@ -197,7 +200,11 @@ export default {
             }
           }
           if(reply instanceof Promise)return reply.then(text=>text?send(text):undefined,()=>send('操作结果未知，请核对原始记录，勿重复提交。'));
-          if(!reply)api.logger.info('family: conversational turn');
+          if(!reply){
+            if(mid&&!photo&&!step&&flow.stage&&!event.suppressUserDelivery&&!delivery.abortSignal?.aborted)
+              open(scope,flow);
+            api.logger.info('family: conversational turn');
+          }
         }
       }catch{
         api.logger.warn('family: lookup unavailable');

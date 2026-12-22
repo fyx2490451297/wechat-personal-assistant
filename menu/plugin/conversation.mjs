@@ -41,7 +41,7 @@ function slot(now){
 
 export function conversations(clock=Date.now){
   const sessions=new Map();
-  return function begin({root,member,sessionKey,mid,input,image,photo,stock,recipe,meal,importCard,complete,waiting,explicitReceipt,log=()=>{}}){
+  function begin({root,member,sessionKey,mid,input,image,photo,stock,recipe,meal,importCard,complete,waiting,explicitReceipt,log=()=>{}}){
     const now=clock(),key=sessionKey.toLowerCase();
     const q=input.normalize('NFKC').trim().replace(/[。!！]$/,'');
     for(const [k,v] of sessions)if(v.expires<=now)sessions.delete(k);
@@ -118,6 +118,10 @@ export function conversations(clock=Date.now){
       catch{log('schema-error');return '没有读到商品列表，未生成草稿。请发送订单详情页。';}
       log((r.order?'order':'receipt')+' accepted='+r.items.length+' missing='+r.missing.length+' ignored='+r.ignored);
       const summary=describe(r);
+      if(r.order&&r.items.length){
+        const rows=r.items.slice(0,16).map(({name,amount,unit,approx})=>({name,amount,unit,approx}));
+        state.orders=[...(state.orders||[]).filter(o=>o.until>clock()).slice(-1),{rows,until:clock()+30*minute}];
+      }
       if(!r.items.length||r.items.length>6)return summary;
       return summary+'\n'+await prepare(r,'入库');
     }
@@ -248,6 +252,8 @@ export function conversations(clock=Date.now){
         state.active=last;
         return '请在两分钟内再发一张小票，将重新预览合并后的清单。';
       }
+      // A change to a future meal or a request for advice is not a draft edit.
+      if(/明晚|明天|后天|下周|如果|假设|推荐|建议|想吃|怎么做|合适吗|够吗|能不能/.test(q))return;
       if(valid&&last.card&&/去掉|删掉|改成|改为|换成|换为|增加|减少/.test(q)&&!/[?？]|菜单|建议|如果/.test(q))return reviseRecipe(last);
       if(valid&&last.items&&/去掉|删掉|不要了|改成|改为|吃掉|用掉|用了|只要|换成/.test(q)&&!/[?？]|菜单|晚餐|午餐|早餐|建议|如果/.test(q))return revise(last);
       if(valid&&last.type==='记餐'){
@@ -256,16 +262,45 @@ export function conversations(clock=Date.now){
         if(/只吃了|吃了原来的|份量改为/.test(q))return track(meal(q),'记餐');
       }
     }
-    return {reply:intercept(),track,disarm(){
+    async function stage(cmd,kind){
+      if(!current())return;
+      const source=kind==='记餐'?'记餐':kind==='菜单'?'菜单':'库存';
+      const text=await (source==='记餐'?meal(cmd):stock(cmd));
+      if(!current()||typeof text!=='string')return;
+      const drafts=preview(text,source);
+      if(drafts.length!==1)return {text};
+      // Keep numbered confirmation available, but arm short replies only on final output.
+      const d=drafts[0];
+      if(source==='记餐')state.drafts=state.drafts.filter(x=>x.type!=='记餐');
+      d.until=clock()+(source==='记餐'?30:10)*minute;
+      if(cmd.startsWith('库存组合:'))d.items=parseBatch(cmd);
+      state.drafts.push(d);
+      return {text,marker:d.code||'确认记餐',arm(){
+        if(!current()||d.until<=clock())return '草稿已失效，请重新预览。';
+        if(state.drafts.length!==1)return text+'\n有多份草稿，请按具体指令操作。';
+        state.active=d;
+        return text+'\n可以这样记录吗？回复「可以」或「算了」。';
+      }};
+    }
+    function parseBatch(cmd){
+      return cmd.slice(5).split(';').map(s=>{
+        const [,action,name,n,unit]=s.match(/^(入库|消耗|报损|盘点)([\p{Script=Han}]+)(\d+(?:\.\d+)?)(.+)$/u);
+        return {action,name,amount:Number(n),unit};
+      });
+    }
+    return {reply:intercept(),current,stage,track,disarm(){
         if(current()){state.active=null;state.picture=null;}
       },
       stock:async cmd=>{
-        if(cmd.startsWith('库存组合:')){
-          const list=cmd.slice(5).split(';').map(s=>s.match(/^(入库|消耗|报损|盘点)([\p{Script=Han}]+)(\d+(?:\.\d+)?)(.+)$/u));
-          if(list.every(Boolean))items=list.map(([,action,name,n,unit])=>({action,name,amount:Number(n),unit}));
-        }
+        if(cmd.startsWith('库存组合:'))items=parseBatch(cmd);
         if(!current())return '已收到后续消息，请重新预览。';
         return track(await stock(cmd),cmd.includes('菜单')?'菜单':'库存');
       }};
   };
+  begin.recent=ctx=>{
+    const orders=sessions.get(ctx.sessionKey.toLowerCase())?.orders||[];
+    const rows=orders.filter(o=>o.until>clock()).map(o=>o.rows);
+    return rows.length?JSON.stringify({说明:'近30分钟内最多两张订单，按发送顺序，仅识别结果，未核实入库，可能重叠',订单:rows}):'没有近期订单识别记录';
+  };
+  return begin;
 }

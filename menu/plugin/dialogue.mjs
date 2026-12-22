@@ -1,0 +1,103 @@
+import {batch} from './actions.mjs';
+import {verified} from './lookup.mjs';
+import {protect} from './chat-web.mjs';
+
+const actions=['入库','消耗','报损','盘点'];
+const slots=['早餐','午餐','晚餐'];
+const text={type:'string'};
+const properties={
+  kind:{type:'string',enum:['库存','菜单','做饭','记餐']},
+  items:{type:'array',minItems:1,maxItems:6,items:{type:'object',additionalProperties:false,
+    required:['action','name','amount','unit'],properties:{
+      action:{type:'string',enum:actions},name:text,amount:{type:'number'},
+      unit:{type:'string',enum:['公斤','千克','斤','克','毫升','升','枚','个']}}}},
+  date:{type:'string',description:'上海日期 YYYY-MM-DD'},
+  slot:{type:'string',enum:[...slots,'加餐']},
+  dish:{type:'string',description:'菜单菜名、已做的家庭菜谱名，或本人吃的食物及份量'},
+  people:{type:'integer',minimum:1,maximum:20}
+};
+const parameters={type:'object',properties,required:['kind'],additionalProperties:false};
+const result=text=>({content:[{type:'text',text}],details:{}});
+const exact=(obj,fields)=>obj&&typeof obj==='object'&&Object.keys(obj).length===fields.length&&
+  fields.every(k=>Object.hasOwn(obj,k));
+const safe=s=>typeof s==='string'&&/^[\p{Script=Han}a-zA-Z0-9 .、，,＋+()（）]{1,70}$/u.test(s)&&
+  /\p{Script=Han}/u.test(s)&&!/(确认|撤销|取消|删除|草稿|按菜单|照菜单|和菜单一样|拍照|只吃了|改为|份量改)/.test(s);
+
+// Build only preview commands. Neither a destination nor a confirmation code is an argument.
+export function proposal(a,now=Date.now()){
+  if(a?.kind==='库存'&&exact(a,['kind','items'])&&Array.isArray(a.items)&&
+    a.items.every(x=>exact(x,['action','name','amount','unit'])))return batch(a.items);
+  if(a?.kind==='做饭'&&exact(a,['kind','dish','people'])&&safe(a.dish)&&
+    /^[\p{Script=Han}]{1,24}$/u.test(a.dish)&&Number.isInteger(a.people)&&a.people>=1&&a.people<=20)
+    return '做饭 '+a.dish+' '+a.people+'人';
+  if(exact(a,['kind','date','slot','dish'])&&safe(a.dish)&&typeof a.date==='string'&&
+     /^\d{4}-\d\d-\d\d$/.test(a.date)&&Number.isFinite(Date.parse(a.date))&&
+     new Date(a.date).toISOString().slice(0,10)===a.date){
+    if(a.kind==='菜单'&&slots.includes(a.slot))return '改菜单:'+a.date+':'+a.slot+':'+a.dish;
+    if(a.kind==='记餐'&&[...slots,'加餐'].includes(a.slot)){
+      const delta=Math.floor((now+28800000)/86400000)-Date.parse(a.date)/86400000;
+      if(delta>=0&&delta<=2)return '记'+['今天','昨天','前天'][delta]+a.slot+a.dish;
+    }
+  }
+  throw Error('invalid proposal');
+}
+
+const key=ctx=>ctx.sessionKey?.toLowerCase();
+export function dialogue(api,authorize=verified,clock=Date.now){
+  const turns=new Map();
+  function open(ctx,flow){
+    const k=key(ctx);
+    for(const [id,t] of turns)if(t.until<=clock())turns.delete(id);
+    turns.delete(k);
+    if(!flow)return;
+    const turn={flow,agent:ctx.agentId,until:clock()+180000};
+    turns.set(k,turn);
+    setTimeout(()=>{if(turns.get(k)===turn)turns.delete(k);},180000).unref?.();
+  }
+  api.registerTool?.(ctx=>{
+    const k=key(ctx),bound=turns.get(k);
+    return {name:'household_draft',label:'家庭操作草稿',parameters,
+      description:'仅在本人明确要求变更或陈述实际变动时生成一次预览。库存传 items，菜单/记餐传 date、slot、dish，做饭按菜谱扣库存传 dish、people。仅传对应字段。不要猜数量。咨询、建议和假设不调用。不能确认或执行。',
+      async execute(_id,args,signal){
+        if(!authorize(ctx)||ctx.backgroundRun||ctx.memoryFlush||
+           ctx.agentAccountId&&ctx.agentAccountId!==k?.split(':')[3]||ctx.inputProvenance?.kind==='internal_system'||
+           ctx.requesterSenderId&&ctx.requesterSenderId.toLowerCase()!==k?.split(':').slice(5).join(':'))
+          return result('仅限本人的微信私聊。');
+        const t=turns.get(k);
+        const valid=()=>t&&t===turns.get(k)&&(!bound||bound===t)&&t.agent===ctx.agentId&&
+          t.until>clock()&&!signal?.aborted&&t.flow.current();
+        if(!valid()||t.used)return result('本轮不可再生成草稿，请用户核对或重新说明。');
+        let command;
+        try{command=proposal(args,clock());}
+        catch{return result('没有生成草稿。请核对所需字段、食材名称、数量、单位或日期。');}
+        protect(ctx);
+        ctx.assertInvocationCurrent?.();
+        t.used=true;
+        try{
+          const preview=await t.flow.stage(command,args.kind);
+          if(!valid())return result('消息已更新，不要确认旧结果。');
+          if(!preview?.text)return result('未生成草稿，请核对信息。');
+          if(preview.arm){
+            t.preview=preview;
+            t.run=ctx.runId;
+          }
+          api.logger.info('family: agent preview '+args.kind+' ready='+!!preview.arm);
+          return result(preview.text);
+        }catch{return result('无法核实草稿，请勿声称操作成功。');}
+      }};
+  },{name:'household_draft',optional:true});
+
+  // The model may summarize advice. Use the service's exact values for confirmations.
+  api.on('reply_payload_sending',(event,ctx)=>{
+    if(event.kind!=='final'||!event.payload?.text)return;
+    const k=key(event)||key(ctx),t=turns.get(k),p=t?.preview;
+    if(!p||!t.flow.current()||t.until<=clock()||ctx.channelId!=='openclaw-weixin')return;
+    if(t.run&&event.runId&&t.run!==event.runId)return;
+    if(!(t.run&&event.runId===t.run)&&!event.payload.text.includes(p.marker))return;
+    t.preview=null;
+    const advice=event.payload.text.split('【操作预览】');
+    const prefix=advice.length===2&&advice[1].includes(p.marker)?advice[0].trim():'';
+    return {payload:{...event.payload,text:(prefix?prefix+'\n\n':'')+p.arm()}};
+  });
+  return open;
+}

@@ -11,7 +11,7 @@ test('explicit operations still use the command handlers',()=>{
   for(const [text,route] of Object.entries({
     '/menu':'menu','确认记餐':'meal','取消库存 abc12345':'stock','入库鸡蛋2枚':'stock',
     '做饭 蛋炒饭 2人':'stock','确认菜谱 123':'recipe','记午餐 米饭':'meal',
-    '昨天晚餐吃了鸡蛋':'meal','搜索: 北京':'web'
+    '搜索: 北京':'web'
   }))assert.equal(direct(text),route,text);
   assert.equal(direct('',true),'photo');
 });
@@ -34,7 +34,7 @@ test('conversation routing and owner-scoped lookups in a disposable home',async 
   plugin.register({on(k,f){if(k==='reply_dispatch')run=f;},
     registerTool(f,o){tools[o.name]=f;},logger:{info(){},warn(){}}});
   const rows=[];
-  const prompts=['今晚吃什么','今晚吃什么？我只有十分钟，想吃清淡点','那换个更简单的呢',
+  const prompts=['昨天晚餐吃了鸡蛋','今天买了500克牛肉','明晚换成清蒸鱼','做了番茄炒蛋，两人份','今晚吃什么','今晚吃什么？我只有十分钟，想吃清淡点','那换个更简单的呢',
     '帮我把晚餐换成清淡一点的，有什么建议？','库存还有什么？结合天气推荐两道菜',
     '菜谱列表','今天饮食','我的饮食记录合理吗','鸡蛋还有多少','明天要带伞吗','家庭库存','我想吃点热乎的','家里还有什么'];
   for(const [agent,account,user] of [['main','one','alice'],['family-01','two','bob']]){
@@ -57,12 +57,13 @@ test('conversation routing and owner-scoped lookups in a disposable home',async 
       getQueuedCounts(){return {};}},recordProcessed(){},markIdle(){}};
     const post=(RawBody,mid,media=[])=>run({ctx:{Provider:'openclaw-weixin',ChatType:'direct',
       AccountId:account,SenderId:user,SessionKey:sessionKey,RawBody,MessageSid:mid,media}},delivery);
-    const api={config:{agents:{defaults:{model:{primary:'openai/test'}}}},
+    let outgoing;
+    const api={registerTool(f,o){tools[o.name]=f;},config:{agents:{defaults:{model:{primary:'openai/test'}}}},
       runtime:{mediaUnderstanding:{async describeImageFileWithModel(args){
         assert.equal(args.filePath,path);
         calls++;
         return {text:'[]'};
-      }}},on(k,f){if(k==='reply_dispatch')run=f;},logger:{info(){},warn(){}}};
+      }}},on(k,f){if(k==='reply_dispatch')run=f;if(k==='reply_payload_sending')outgoing=f;},logger:{info(){},warn(){}}};
     plugin.register(api);
     await post('拍照入库','start');
     assert.match(replies.at(-1),/单独发一张/);
@@ -80,6 +81,19 @@ test('conversation routing and owner-scoped lookups in a disposable home',async 
     await post('米饭只吃了一半','half');
     assert.match(replies.at(-1),/50–100/);
     await post('算了','never-write');
+    assert.match(replies.at(-1),/已取消草稿/);
+    // A real dispatch and tool factory, using only this temporary member store.
+    assert.equal(await post('今天早上我吃了两个包子','agent-meal'),undefined);
+    const tool=tools.household_draft({...ctx,requesterSenderId:user});
+    const date=new Date(Date.now()+28800000).toISOString().slice(0,10);
+    const args={kind:'记餐',date,slot:'早餐',dish:'包子两个'};
+    const answer=(await tool.execute('one',args)).content[0].text;
+    assert.match(answer,/早餐.*草稿/);
+    const payload=outgoing({sessionKey,kind:'final',payload:{text:'建议搭配牛奶。\\n【操作预览】'+answer}},
+      {channelId:'openclaw-weixin'}).payload;
+    assert.match(payload.text,/建议搭配牛奶/);
+    assert.match(payload.text,/可以这样记录吗/);
+    await post('算了','agent-cancel');
     assert.match(replies.at(-1),/已取消草稿/);
     for(const RawBody of prompts){
       const msg={Provider:'openclaw-weixin',ChatType:'direct',AccountId:account,SenderId:user,SessionKey:sessionKey,RawBody};

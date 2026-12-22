@@ -1,7 +1,7 @@
 {
   "id": "family-menu",
   "name": "Family Menu",
-  "version": "0.8.4",
+  "version": "0.9.0",
   "description": "Member routing guard, private meals and preferences, shared menu and inventory",
   "configSchema": {
     "type": "object",
@@ -19,7 +19,8 @@
       "household_weather",
       "household_search",
       "household_read",
-      "household_lookup"
+      "household_lookup",
+      "household_draft"
     ]
   },
   "toolMetadata": {
@@ -30,6 +31,9 @@
       "optional": true
     },
     "household_read": {
+      "optional": true
+    },
+    "household_draft": {
       "optional": true
     },
     "household_lookup": {

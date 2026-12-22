@@ -34,7 +34,7 @@ test('Weixin owner only',()=>{
 test('registered dispatcher routes the reply once and ignores non-Weixin',async()=>{
   const {default:plugin}=await import('./plugin/index.mjs');
   let run,count=0;
-  plugin.register({logger:{info(){},warn(){}},on(name,fn){assert.equal(name,'reply_dispatch');run=fn;}});
+  plugin.register({logger:{info(){},warn(){}},on(name,fn){if(name==='reply_dispatch')run=fn;}});
   const d={dispatcher:{sendFinalReply({text}){count++;assert.match(text,/未通过验证/);return true;},getQueuedCounts(){return {final:count};}},markIdle(){},recordProcessed(){}};
   const ctx={Provider:'openclaw-weixin',ChatType:'direct',Body:'菜单'};
   assert.equal(run({ctx:{...ctx,Provider:'other'}},d),undefined);
