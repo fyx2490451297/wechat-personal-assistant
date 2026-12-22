@@ -72,6 +72,15 @@ test('conversation routing and owner-scoped lookups in a disposable home',async 
     await post('拍照入库','again');
     await post('取消入库','cancel');
     assert.match(replies.at(-1),/已取消/);
+    api.runtime.mediaUnderstanding.describeImageFileWithModel=async({prompt})=>({
+      text:prompt.includes('"kind"')?'{"kind":"meal"}':'[{"name":"米饭","min":100,"max":200}]'
+    });
+    await post('[图片]','direct-photo',[{kind:'image',path}]);
+    assert.match(replies.at(-1),/直接回复/);
+    await post('米饭只吃了一半','half');
+    assert.match(replies.at(-1),/50–100/);
+    await post('算了','never-write');
+    assert.match(replies.at(-1),/已取消草稿/);
     for(const RawBody of prompts){
       const msg={Provider:'openclaw-weixin',ChatType:'direct',AccountId:account,SenderId:user,SessionKey:sessionKey,RawBody};
       assert.equal(await run({ctx:msg},{}),undefined,RawBody);

@@ -38,7 +38,7 @@ export function receiptFlow(){
     pending.delete(key);
     for(const [k,end] of pending)if(end<=now)pending.delete(k);
     if(/^(取消入库|取消拍照入库|取消小票入库)$/.test(q)||(until&&q==='取消'))
-      return {reply:until>now?'已取消等待小票。':'当前没有等待中的小票。已有库存草稿请发「取消库存 编号」。'};
+      return until>now?{reply:'已取消等待小票。'}:undefined;
     const start=receiptCommand.test(q);
     if(!start&&!(until&&photo))return;
     if(!mid)return {reply:'缺少消息编号，请重新发送「拍照入库」。'};

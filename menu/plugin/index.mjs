@@ -1,3 +1,4 @@
+import {conversations} from './conversation.mjs';
 import {propose,receiptFlow} from './actions.mjs';
 import {notes} from './notes.mjs';
 import {registerFamily} from './lookup.mjs';
@@ -97,6 +98,7 @@ export default {
   id:'family-menu',name:'Family Menu',
   register(api){
     const receipt=receiptFlow();
+    const begin=conversations();
     registerFamily(api,query);
     registerWeather(api);
     registerWeb(api);
@@ -106,12 +108,16 @@ export default {
       if(msg?.Provider!=='openclaw-weixin'||msg.ChatType!=='direct') return;
       const root=join(homedir(),'.openclaw');
       const input=msg.RawBody||msg.Body||'';
+      let flow;
       const send=text=>{
         if(delivery.abortSignal?.aborted||event.suppressUserDelivery){
+          flow?.disarm();
           api.logger.warn('menu: delivery suppressed');
           return {handled:true,queuedFinal:false,counts:delivery.dispatcher.getQueuedCounts()};
         }
-        const queuedFinal=delivery.dispatcher.sendFinalReply({text});
+        let queuedFinal;
+        try{queuedFinal=delivery.dispatcher.sendFinalReply({text});}
+        finally{if(!queuedFinal)flow?.disarm();}
         api.logger.info('menu: reply queued='+queuedFinal);
         delivery.recordProcessed(queuedFinal?'completed':'error',{reason:'menu_lookup'});
         delivery.markIdle('menu_lookup');
@@ -148,12 +154,24 @@ export default {
             if(recipeWaiting(root,member))return '还在等待菜谱截图，请先发「取消导入菜谱」，再发「拍照入库」。';
             if(mealWaiting(root,member))return '还在等待记餐照片，请先发「取消记餐」，再发「拍照入库」。';
           }});
-          if(step?.reply)return send(step.reply);
+          flow=begin({root,member,sessionKey:scope.sessionKey,mid,input,image,photo,
+            waiting:!!step||!!photo&&(recipeWaiting(root,member)||mealWaiting(root,member)),
+            stock:text=>inventory(member,mid,text),
+            recipe:(text,origins)=>recipes(member,mid,text,origins),
+            meal:(text,getImage)=>meals({root,agent:member,input:text,image:getImage,estimate,mid}),
+            importCard:getImage=>assist({root,actor:member,mid,input:'图片导入菜谱',image:getImage}),
+            complete:text=>estimate(text,'inventory draft edit')});
+          if(step?.reply&&flow.reply===undefined)return send(step.reply);
+          if(flow.reply!==undefined){
+            if(flow.reply instanceof Promise)return flow.reply.then(text=>text?send(text):undefined,
+              ()=>send('未能完成图片或草稿处理，请核对记录后再试。'));
+            return send(flow.reply);
+          }
           const route=direct(input,!!photo);
           if(!step?.receipt)reply=dashboard(member,input)??preference(root,member,input,mid)??notes(root,member,input,mid);
           if(!reply&&mid){
             reply=propose({input:step?.receipt?'拍照入库':input,image,complete:text=>estimate(text,'inventory draft'),
-              send:text=>inventory(member,mid,text)});
+              send:flow.stock});
           }
           if(!reply){
             switch(route){
@@ -164,19 +182,20 @@ export default {
                 reply=web(member,input,undefined,links=>remember(scope,links));
                 break;
               case 'stock':
-                reply=inventory(member,mid,input);
+                reply=flow.stock(input);
                 break;
               case 'recipe':
               case 'photo':
               case 'meal':
                 reply=assist({root,actor:member,mid,input,image,complete:content=>estimate(content,'family recipe preview')});
                 if(!reply&&route==='recipe')reply=recipes(member,mid,input);
-                if(!reply&&route!=='recipe')reply=meals({root,agent:member,input,image,estimate,mid,
-                  menu:()=>readJson('/var/lib/wechat-menu/week.json')});
+                if(reply)reply=Promise.resolve(reply).then(text=>flow.track(text,'菜谱'));
+                if(!reply&&route!=='recipe')reply=Promise.resolve(meals({root,agent:member,input,image,estimate,mid,
+                  menu:()=>readJson('/var/lib/wechat-menu/week.json')})).then(text=>flow.track(text,'记餐'));
                 break;
             }
           }
-          if(reply instanceof Promise)return reply.then(send,()=>send('操作结果未知，请核对原始记录，勿重复提交。'));
+          if(reply instanceof Promise)return reply.then(text=>text?send(text):undefined,()=>send('操作结果未知，请核对原始记录，勿重复提交。'));
           if(!reply)api.logger.info('family: conversational turn');
         }
       }catch{

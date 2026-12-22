@@ -92,6 +92,7 @@ export function meals({root,agent,input,now=Date.now(),menu,image,estimate,mid})
   if(id&&state.seen.includes(id))return '这条消息已处理，未重复记餐。';
   const slotMatch=q.match(/早餐|早饭|午餐|午饭|晚餐|晚饭|加餐|便当|中餐/);
   const slot=slotMatch?.[0].replace('饭','餐').replace(/便当|中餐/,'午餐');
+  const move=q.match(/^草稿改为(早餐|午餐|晚餐|加餐)$/);
   const record=/^(?:帮我|我想)?(?:拍照记|照片记|记下|记录|记|补记|追加|替换|修改|删除)/.test(q)&&!!slot;
   const adjust=q.match(/^(.*?)(?:只吃了|吃了原来的|份量改为|改为)(一半|半份|全份|全部|\d+(?:\.\d+)?份)$/);
   const lookup=/饮食记录|^我的记餐|我的饮食|(?:今日|今天|昨日|昨天|前天|本周|这周|近7天|日|号)饮食|营养汇总|热量汇总|我?吃了(?:什么|啥|哪些)|吃过什么|摄入了多少/.test(q);
@@ -101,7 +102,7 @@ export function meals({root,agent,input,now=Date.now(),menu,image,estimate,mid})
   const other=/家人|别人|对方|老婆|老公|媳妇|丈夫|妻子|孩子|妈妈|爸爸|全家|family-|agent:|@|代记|帮他|帮她|他的|她的/i.test(q);
   if(other&&/饮食|记餐|吃了|记.*餐|摄入|营养汇总/.test(q))return '只能查看或记录你自己的饮食。';
   if(/^(?:查|查看|查询)?(?:上周|上个月|本月|这个月)/.test(q)&&lookup)return '可查「本周饮食」「近7天饮食」或指定日期。';
-  if(!photo&&!record&&!adjust&&!lookup&&!byMenu&&!natural&&!/^(?:确认记餐|取消记餐|记餐帮助|记餐|记餐草稿|估算营养)$/.test(q))return;
+  if(!move&&!photo&&!record&&!adjust&&!lookup&&!byMenu&&!natural&&!/^(?:确认记餐|取消记餐|记餐帮助|记餐|记餐草稿|估算营养)$/.test(q))return;
   if(other)return '只能查看或记录你自己的饮食。';
   if(q==='记餐帮助'||q==='记餐')return help;
   if(q==='取消记餐'){delete state.draft;persist();return '已取消草稿，原记录不变。';}
@@ -123,6 +124,12 @@ export function meals({root,agent,input,now=Date.now(),menu,image,estimate,mid})
   function stage(d){
     state.draft={...d,until:now+(d.waiting?600000:1800000)};
     persist();return preview(d);
+  }
+  if(move){
+    if(!draft?.row)return stale;
+    const slot=move[1];
+    const action=state.days[draft.date]?.[slot]?'替换':'新增';
+    return stage({...draft,slot,action});
   }
   if(q==='记餐草稿')return draft?preview(draft):stale;
   const prefix=slotMatch?q.slice(0,slotMatch.index):q;
