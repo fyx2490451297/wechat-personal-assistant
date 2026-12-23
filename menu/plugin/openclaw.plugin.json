@@ -1,7 +1,7 @@
 {
   "id": "family-menu",
   "name": "Family Menu",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Member routing guard, private meals and preferences, shared menu and inventory",
   "configSchema": {
     "type": "object",
@@ -10,6 +10,7 @@
   },
   "activation": {
     "onStartup": true,
+    "onCapabilities": ["tool", "hook"],
     "onChannels": [
       "openclaw-weixin"
     ]

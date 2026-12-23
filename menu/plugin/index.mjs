@@ -1,3 +1,5 @@
+import {memberQuery} from './member-query.mjs';
+import {diagnostics} from './diagnostics.mjs';
 import {dialogue} from './dialogue.mjs';
 import {conversations} from './conversation.mjs';
 import {propose,receiptFlow} from './actions.mjs';
@@ -100,19 +102,28 @@ export default {
   register(api){
     const receipt=receiptFlow();
     const begin=conversations();
-    const open=dialogue(api);
-    registerFamily(api,query,begin.recent);
-    registerWeather(api);
-    registerWeb(api);
+    const trace=diagnostics(api);
+    const registration={factories:trace.factories,memberQuery:memberQuery(api,trace.factories),registerTool:trace.registerTool,config:api.config,logger:api.logger,
+      on:(event,fn)=>api.on(event,fn)};
+    const open=dialogue(registration,undefined,undefined,trace.final);
+    registerFamily(registration,query,begin.recent);
+    registerWeather(registration);
+    registerWeb(registration);
     api.logger.info('menu: registering reply_dispatch');
     api.on('reply_dispatch',(event,delivery)=>{
       const msg=event.ctx;
       if(msg?.Provider!=='openclaw-weixin'||msg.ChatType!=='direct') return;
       const root=join(homedir(),'.openclaw');
       const input=msg.RawBody||msg.Body||'';
-      let flow;
+      let flow,log=()=>{};
+      const measure=async task=>{
+        const start=Date.now();
+        try{const value=await task();log('model_ok',null,Date.now()-start);return value;}
+        catch(e){log('model_error',null,Date.now()-start);throw e;}
+      };
       const send=text=>{
         if(delivery.abortSignal?.aborted||event.suppressUserDelivery){
+          log('suppressed');
           flow?.disarm();
           api.logger.warn('menu: delivery suppressed');
           return {handled:true,queuedFinal:false,counts:delivery.dispatcher.getQueuedCounts()};
@@ -120,7 +131,7 @@ export default {
         let queuedFinal;
         try{queuedFinal=delivery.dispatcher.sendFinalReply({text});}
         finally{if(!queuedFinal)flow?.disarm();}
-        api.logger.info('menu: reply queued='+queuedFinal);
+        log(queuedFinal?'queued':'failed');
         delivery.recordProcessed(queuedFinal?'completed':'error',{reason:'menu_lookup'});
         delivery.markIdle('menu_lookup');
         return {handled:true,queuedFinal,counts:delivery.dispatcher.getQueuedCounts()};
@@ -136,6 +147,7 @@ export default {
           open(scope);
           observe(scope,input);
           const photo=inboundImage(msg);
+          log=trace.start(scope,!!photo);
           const image=photo?async prompt=>{
             if(photo.count!==1)throw Error('one photo at a time');
             const filePath=realpathSync(photo.path);
@@ -144,14 +156,14 @@ export default {
             if(folder!==inbound&&!(dirname(folder)===join(inbound,'openclaw-weixin-quotes')&&
               folder.endsWith('-'+fingerprint(msg.AccountId).slice(0,16))))throw Error('wrong media owner');
             const [provider,model]=api.config.agents.defaults.model.primary.split('/');
-            return (await api.runtime.mediaUnderstanding.describeImageFileWithModel({
+            return (await measure(()=>api.runtime.mediaUnderstanding.describeImageFileWithModel({
               cfg:api.config,agentId:member,filePath,prompt,provider,model,timeoutMs:90000
-            })).text;
+            }))).text;
           }:undefined;
-          const estimate=async (content,purpose='personal meal preview')=>(await api.runtime.llm.complete({
+          const estimate=async (content,purpose='personal meal preview')=>(await measure(()=>api.runtime.llm.complete({
             purpose,messages:[{role:'user',content}],
             signal:AbortSignal.timeout(purpose==='family recipe preview'?90000:60000)
-          })).text;
+          }))).text;
           const mid=msg.MessageSidFull||msg.MessageSid;
           const step=receipt({sessionKey:scope.sessionKey,input,photo,mid,busy:()=>{
             if(recipeWaiting(root,member))return '还在等待菜谱截图，请先发「取消导入菜谱」，再发「拍照入库」。';
@@ -167,16 +179,19 @@ export default {
             complete:text=>estimate(text,'inventory draft edit')});
           if(step?.reply&&flow.reply===undefined)return send(step.reply);
           if(flow.reply!==undefined){
+            log('routed',photo?'photo':'local');
             if(flow.reply instanceof Promise)return flow.reply.then(text=>text?send(text):undefined,
               ()=>send('未能完成图片或草稿处理，请核对记录后再试。'));
             return send(flow.reply);
           }
           const route=direct(input,!!photo);
+          if(route)log('routed',route);
           if(!step?.receipt)reply=dashboard(member,input)??preference(root,member,input,mid)??notes(root,member,input,mid);
           if(!reply&&mid){
             reply=propose({input:step?.receipt?'拍照入库':input,image,
               send:flow.stock});
           }
+          if(reply&&!route)log('routed','local');
           if(!reply){
             switch(route){
               case 'menu':
@@ -202,11 +217,12 @@ export default {
           if(reply instanceof Promise)return reply.then(text=>text?send(text):undefined,()=>send('操作结果未知，请核对原始记录，勿重复提交。'));
           if(!reply){
             if(mid&&!photo&&!step&&flow.stage&&!event.suppressUserDelivery&&!delivery.abortSignal?.aborted)
-              open(scope,flow);
-            api.logger.info('family: conversational turn');
+              open(scope,flow,input);
+            log('routed','agent');
           }
         }
       }catch{
+        log('failed');
         api.logger.warn('family: lookup unavailable');
         reply='家庭服务暂不可用，请稍后再试。';
       }

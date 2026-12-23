@@ -58,7 +58,8 @@ test('conversation routing and owner-scoped lookups in a disposable home',async 
     const post=(RawBody,mid,media=[])=>run({ctx:{Provider:'openclaw-weixin',ChatType:'direct',
       AccountId:account,SenderId:user,SessionKey:sessionKey,RawBody,MessageSid:mid,media}},delivery);
     let outgoing;
-    const api={registerTool(f,o){tools[o.name]=f;},config:{agents:{defaults:{model:{primary:'openai/test'}}}},
+    const api={registerTool(f,o){tools[o.name]=f;},config:{agents:{entries:{
+      'family-01':{tools:{allow:['household_lookup','household_draft']}}},defaults:{model:{primary:'openai/test'}}}},
       runtime:{mediaUnderstanding:{async describeImageFileWithModel(args){
         assert.equal(args.filePath,path);
         calls++;
@@ -95,6 +96,19 @@ test('conversation routing and owner-scoped lookups in a disposable home',async 
     assert.match(payload.text,/可以这样记录吗/);
     await post('算了','agent-cancel');
     assert.match(replies.at(-1),/已取消草稿/);
+    if(agent==='family-01'){
+      const query=async(name,args,extra={})=>outgoing({sessionKey,kind:'final',payload:{
+        text:'【家庭查询】'+JSON.stringify({name,args})}},{channelId:'openclaw-weixin',accountId:account,...extra});
+      await post('我的偏好是什么？','private-query');
+      const args={topics:['我的偏好']};
+      for(const bad of [await query('household_draft',args),await query('household_lookup',{...args,actor:'main'}),
+        await query('household_lookup',args,{accountId:'one'}),await query('household_lookup',{topics:['其他人的偏好']})])
+        assert.match(bad.payload.text,/没能核实/);
+      const own=await query('household_lookup',args);
+      assert.match(own.payload.text,/family-01/);
+      assert.doesNotMatch(own.payload.text,/main/);
+      assert.match((await query('household_lookup',args)).payload.text,/没能核实/);
+    }
     for(const RawBody of prompts){
       const msg={Provider:'openclaw-weixin',ChatType:'direct',AccountId:account,SenderId:user,SessionKey:sessionKey,RawBody};
       assert.equal(await run({ctx:msg},{}),undefined,RawBody);

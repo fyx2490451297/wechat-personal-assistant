@@ -43,14 +43,14 @@ export function proposal(a,now=Date.now()){
 }
 
 const key=ctx=>ctx.sessionKey?.toLowerCase();
-export function dialogue(api,authorize=verified,clock=Date.now){
+export function dialogue(api,authorize=verified,clock=Date.now,onFinal=()=>{}){
   const turns=new Map();
-  function open(ctx,flow){
+  function open(ctx,flow,input){
     const k=key(ctx);
     for(const [id,t] of turns)if(t.until<=clock())turns.delete(id);
     turns.delete(k);
     if(!flow)return;
-    const turn={flow,agent:ctx.agentId,until:clock()+180000};
+    const turn={flow,input:ctx.agentId==='family-01'?input:undefined,agent:ctx.agentId,until:clock()+180000};
     turns.set(k,turn);
     setTimeout(()=>{if(turns.get(k)===turn)turns.delete(k);},180000).unref?.();
   }
@@ -100,7 +100,7 @@ export function dialogue(api,authorize=verified,clock=Date.now){
     try{
       const raw=event.payload.text.trim().slice('【家庭草稿】'.length);
       if(raw.length>1500)return reply(failed);
-      const tool=factory({sessionKey:k,agentId:t.agent,accountId:ctx.accountId,runId:event.runId});
+      const tool=(api.factories?.get("household_draft")||factory)({sessionKey:k,agentId:t.agent,accountId:ctx.accountId,runId:event.runId});
       const response=await tool.execute('preview',JSON.parse(raw));
       if(turns.get(k)!==t||!t.flow.current())return {cancel:true};
       const p=t.preview;
@@ -111,8 +111,11 @@ export function dialogue(api,authorize=verified,clock=Date.now){
 
   // The model may summarize advice. Use the service's exact values for confirmations.
   api.on('reply_payload_sending',(event,ctx)=>{
+    onFinal(event,ctx);
     if(event.kind!=='final'||!event.payload?.text)return;
     const k=key(event)||key(ctx),t=turns.get(k),p=t?.preview;
+    if(event.payload.text.trim().startsWith('【家庭查询】')&&api.memberQuery)
+      return api.memberQuery(event,ctx,t,()=>turns.get(k)===t);
     if(event.payload.text.trim().startsWith('【家庭草稿】'))return renderPlan(event,ctx,k,t);
     if(!p||!t.flow.current()||t.until<=clock()||ctx.channelId!=='openclaw-weixin')return;
     if(t.run&&event.runId&&t.run!==event.runId)return;
