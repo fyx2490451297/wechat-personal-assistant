@@ -102,13 +102,13 @@ test('meal is previewed before personal storage and can be cancelled',async t=>{
   assert.match(await f.turn('算了'),/已取消草稿/);
 });
 
-test('last two orders are scoped, short-lived, and only contain normalized items',async t=>{
+test('last three orders are scoped, short-lived, and only contain normalized items',async t=>{
   const f=fixture(t);
-  for(const name of ['鸡蛋','土豆','萝卜']){
+  for(const name of ['鸡蛋','土豆','萝卜','大米']){
     await f.turn('[图片]',{photo:{count:1},image:async()=>JSON.stringify({kind:'order',items:[{...egg,name,price:12}],address:'private'})});
   }
   const text=f.begin.recent(ctx);
-  assert.match(text,/土豆.*萝卜/);
+  assert.match(text,/土豆.*萝卜.*大米/);
   assert.doesNotMatch(text,/鸡蛋|price|private/);
   assert.match(f.begin.recent({sessionKey:'other'}),/没有/);
   f.advance(1800001);

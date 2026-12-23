@@ -211,3 +211,59 @@ test('explicit photo mode ignores delivery and disallows suggested deductions',a
   await f.say('可以');
   assert.equal(f.sent[1],'确认库存 00000001');
 });
+
+test('consecutive order pages replace only the active preview and highlight overlap',async t=>{
+  const f=fixture(t);
+  await f.picture('order');
+  const reply=await f.picture('order',{image:async()=>JSON.stringify({kind:'order',items:[
+    {...egg,approx:true},{name:'大米',amount:1,unit:'kg'}]})});
+  assert.match(reply,/去重 1 项/);
+  assert.match(reply,/约10枚/);
+  assert.match(reply,/原草稿已作废/);
+  assert.equal(f.sent[1],'库存图片:合并00000001:入库鸡蛋10枚;入库大米1000克');
+  await f.say('可以');
+  assert.equal(f.sent[2],'确认库存 00000002');
+  await f.say('可以');
+  assert.equal(f.sent.length,3);
+});
+
+test('announced album waits for all pages and keeps repeated lines within one page',async t=>{
+  const f=fixture(t);
+  assert.match(f.say('我发两张订单，一起入库'),/五分钟/);
+  const first=await f.picture('order',{image:async()=>JSON.stringify({kind:'order',items:[egg,egg]})});
+  assert.match(first,/1\/2/);
+  assert.deepEqual(f.sent,[]);
+  await f.picture('order',{image:async()=>JSON.stringify({kind:'order',items:[egg,...'鱼虾米葱姜蒜'.split('').map(name=>({name,amount:10,unit:'g'}))]})});
+  assert.equal(f.sent.length,1);
+  assert.equal(f.sent[0].split(';').length,8);
+  await f.say('算了');
+  assert.equal(f.sent[1],'取消库存 00000001');
+});
+
+test('album respects expiry, cancellation and account boundaries',async t=>{
+  const f=fixture(t);
+  f.say('发3张订单');
+  await f.picture('order');
+  await f.picture('order',{member:'family-01',sessionKey:'two'});
+  assert.equal(f.sent.length,1);
+  assert.match(f.say('算了'),/放弃/);
+  await f.picture('order');
+  f.advance(91000);
+  await f.picture('order');
+  assert.ok(f.sent.every(x=>!x.includes('合并')));
+  assert.equal(f.sent.length,3);
+});
+
+test('announced pages survive unrelated pictures and empty scans but expire',async t=>{
+  const f=fixture(t);
+  f.say('我发两张订单');
+  await f.picture('order');
+  assert.match(await f.picture('meal'),/暂不计入/);
+  await f.picture('order',{image:async()=>JSON.stringify({kind:'order',items:[]})});
+  assert.equal(f.sent.length,0);
+  assert.match(await f.picture('order'),/合并 2 张/);
+  await f.say('算了');
+  f.say('发3张订单');
+  f.advance(300001);
+  assert.match(await f.picture('order'),/可以按草稿/);
+});

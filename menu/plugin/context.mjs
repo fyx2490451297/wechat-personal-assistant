@@ -44,13 +44,13 @@ export function createContext(clock=Date.now){
     function order(items){
       if(!current()||!items.length)return;
       const rows=items.slice(0,16).map(({name,amount,unit,approx})=>({name,amount,unit,approx}));
-      state.orders=[...state.orders.slice(-1),{rows,until:clock()+30*minute}];
+      state.orders=[...state.orders.slice(-2),{rows,until:clock()+30*minute}];
     }
     return {now,current,state,previous,last,supplement,order};
   }
   function recent(ctx){
     const rows=(read(ctx)?.orders??[]).filter(x=>x.until>clock()).map(x=>x.rows);
-    return rows.length?JSON.stringify({说明:'近30分钟内最多两张订单，按发送顺序，仅识别结果，未核实入库，可能重叠',订单:rows}):'没有近期订单识别记录';
+    return rows.length?JSON.stringify({说明:'近30分钟内最多三张订单，按发送顺序，仅识别结果，未核实入库，可能重叠',订单:rows}):'没有近期订单识别记录';
   }
   // Project only bounded task metadata. No confirmation tokens, raw messages or attachments.
   function overview(ctx){
@@ -64,7 +64,7 @@ export function createContext(clock=Date.now){
       最近查询主题:last,
       近期订单张数:orders.length,
       待核对草稿数:counts,
-      等待补图:!!(s?.supplement>now||receipts.get(key(ctx))>now)&&!!s,
+      等待补图:!!(s?.album?.until>now||s?.supplement>now||receipts.get(key(ctx))>now)&&!!s,
       说明:'仅供衔接话题。识别结果不代表实存，草稿不代表已执行。没有明确授权不要修改。'
     });
   }

@@ -123,10 +123,10 @@ test('conversation routing and owner-scoped lookups in a disposable home',async 
       assert.doesNotMatch(own.payload.text,/main/);
       assert.match((await query('household_lookup',args)).payload.text,/没能核实/);
     }
-    // Seven rows exercise recognition without creating a real inventory draft.
+    // Thirteen rows exercise recognition without creating a real inventory draft.
     const produce=agent==='main'?'冬瓜':'南瓜';
     api.runtime.mediaUnderstanding.describeImageFileWithModel=async()=>({
-      text:JSON.stringify({kind:'order',items:Array.from({length:7},()=>({name:produce,amount:500,unit:'克'}))})
+      text:JSON.stringify({kind:'order',items:Array.from({length:13},()=>({name:produce,amount:500,unit:'克'}))})
     });
     await post('[图片]','order-native',[{kind:'image',path}]);
     const lookup=native.household_lookup(ctx);
@@ -134,6 +134,8 @@ test('conversation routing and owner-scoped lookups in a disposable home',async 
     assert.ok(recent.includes(produce));
     const view=await overview();
     assert.equal(view.近期订单张数,1);
+    await Promise.all(['rapid-a','rapid-b','rapid-b'].map(id=>post('[图片]',id,[{kind:'image',path}])));
+    assert.equal((await overview()).近期订单张数,3);
     assert.deepEqual(view.最近查询主题,['近期订单']);
     assert.ok(!JSON.stringify(view).includes(produce));
     assert.ok(!recent.includes(agent==='main'?'南瓜':'冬瓜'));

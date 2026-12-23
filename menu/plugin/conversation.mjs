@@ -4,7 +4,8 @@ import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {structure} from './recipe-import.mjs';
 import {batch} from './actions.mjs';
-import {classify,extract,parse,recognize,describe,imageCommand} from './order.mjs';
+import {combinePages,expectedPages} from './album.mjs';
+import {imageLimit,classify,extract,parse,recognize,describe,imageCommand} from './order.mjs';
 import {readJson,save,validAgent} from './members.mjs';
 
 const minute=60000;
@@ -49,7 +50,9 @@ export function conversations(clock=Date.now,context=createContext(clock)){
     const command=(d,ok)=>(ok?'确认':'取消')+d.type+(d.code?' '+d.code:'');
     const dispatch=(d,ok)=>d.type==='记餐'?meal(command(d,ok)):
       d.type==='菜谱'?recipe(command(d,ok)):stock(command(d,ok));
-    let items,card,photoMode;
+    const album=state.album?.until>now?state.album:null;
+    state.album=null;
+    let items,card,photoMode,pages;
     function track(text,source){
       if(typeof text!=='string'||!current())return text;
       const drafts=preview(text,source);
@@ -57,7 +60,11 @@ export function conversations(clock=Date.now,context=createContext(clock)){
       for(const d of drafts){
         if(d.type==='记餐')state.drafts=state.drafts.filter(x=>x.type!=='记餐');
         d.until=now+(d.type==='记餐'?30:10)*minute;
-        if(d.type==='库存'){d.items=items;d.photoMode=photoMode;}
+        if(d.type==='库存'){
+          d.items=items;
+          d.photoMode=photoMode;
+          if(pages&&!album&&pages.length<3)d.album={pages,until:Math.min(d.until,clock()+90000)};
+        }
         if(d.type==='菜谱'&&drafts.length===1)d.card=card;
         state.drafts.push(d);
       }
@@ -73,11 +80,19 @@ export function conversations(clock=Date.now,context=createContext(clock)){
       items=list;
       return track(await stock(cmd),'库存');
     };
-    async function prepare(r,mode){
+    async function prepare(r,mode,replace){
       if(!current())return '已收到后续消息，未生成草稿。';
       photoMode=mode;
       items=r.items.map(({name,amount,unit})=>({name,amount,unit,action:mode}));
-      return track(await stock(imageCommand(items,mode)),'库存');
+      let cmd=imageCommand(items,mode);
+      if(replace)cmd=cmd.replace('库存图片:','库存图片:合并'+replace.code+':');
+      if(cmd.length>300)return '商品名称过长，请分开发送。未生成新草稿。';
+      const text=await stock(cmd);
+      if(replace&&typeof text==='string'&&preview(text,'库存').length===1){
+        remove(replace);
+        return '原草稿已作废。'+track(text,'库存');
+      }
+      return track(text,'库存');
     }
     async function receive(getImage,kind,data){
       let result=data;
@@ -95,10 +110,22 @@ export function conversations(clock=Date.now,context=createContext(clock)){
       try{r=recognize(result,kind);}
       catch{log('schema-error');return '没有读到商品列表，未生成草稿。请发送订单详情页。';}
       log((r.order?'order':'receipt')+' accepted='+r.items.length+' missing='+r.missing.length+' ignored='+r.ignored);
-      const summary=describe(r);
       if(r.order)order(r.items);
-      if(!r.items.length||r.items.length>6)return summary;
-      return summary+'\n'+await prepare(r,'入库');
+      if(!r.items.length||r.items.length>imageLimit)return describe(r);
+      let replace;
+      if(r.order&&!explicitReceipt){
+        if(valid&&last.album?.until>now&&!album)replace=last;
+        pages=[...(album?.pages??replace?.album.pages??[]),r];
+        if(album&&pages.length<album.total){
+          state.album={...album,pages};
+          return '已收到 '+pages.length+'/'+album.total+' 张订单，等你发下一张。还未生成草稿。';
+        }
+        if(album)state.album=null;
+        if(pages.length>1)r=combinePages(pages);
+      }
+      const summary=describe(r);
+      if(r.items.length>imageLimit)return summary+(replace?' 原草稿未变。':'');
+      return summary+'\n'+await prepare(r,'入库',replace);
     }
     async function handleImage(getImage,kind,data){
       if(!current())return '图片已被后续消息替代，请重新发送。';
@@ -172,6 +199,26 @@ export function conversations(clock=Date.now,context=createContext(clock)){
     function intercept(){
       if(!mid)return;
       if(waiting&&!image)return;
+      if(album&&!image&&no.test(q))return '已放弃这组订单，未生成草稿。';
+      const total=!image&&expectedPages(q);
+      if(total){
+        state.album={total,pages:[],until:now+5*minute};
+        return '请在五分钟内依次发 '+total+' 张订单，收齐后一起核对。可说「算了」。';
+      }
+      if(album&&image&&photo.count===1&&!waiting){
+        return (async()=>{
+          let data;
+          try{data=parse(await image(classify));}catch{log('classification-error');}
+          if(!current())return '已收到后续消息，本组未合并。';
+          if(data?.kind!=='order'){
+            state.album=album;
+            return '这张未识别为手机订单，暂不计入。请补发订单详情，或说「算了」。';
+          }
+          // Keep prior pages available if this page cannot be read.
+          state.album=album;
+          return receive(image,'order',data);
+        })();
+      }
       if(explicitReceipt&&image)return receive(image,'receipt');
       if(!image&&/^(开启|关闭)(图片自动识别|自动识图)$/.test(q))return setting(root,member,q);
       if(valid&&supplement&&supplement>now&&image&&photo.count===1&&!waiting){
@@ -253,7 +300,7 @@ export function conversations(clock=Date.now,context=createContext(clock)){
       });
     }
     return {reply:intercept(),current,stage,track,disarm(){
-        if(current()){state.active=null;state.picture=null;}
+        if(current()){state.active=null;state.picture=null;state.album=null;}
       },
       stock:async cmd=>{
         if(cmd.startsWith('库存组合:'))items=parseBatch(cmd);

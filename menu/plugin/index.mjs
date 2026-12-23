@@ -43,7 +43,8 @@ export default {
     registerWeather(registration);
     registerWeb(registration);
     api.logger.info('menu: registering reply_dispatch');
-    api.on('reply_dispatch',(event,delivery)=>{
+    const pendingPhotos=new Map();
+    api.on('reply_dispatch',function dispatch(event,delivery,ready=false){
       const msg=event.ctx;
       if(msg?.Provider!=='openclaw-weixin'||msg.ChatType!=='direct') return;
       const root=join(homedir(),'.openclaw');
@@ -78,14 +79,33 @@ export default {
         }else{
           const scope={agentId:member,sessionKey:msg.SessionKey||event.sessionKey};
           const mid=msg.MessageSidFull||msg.MessageSid;
+          const photo=inboundImage(msg);
+          const key=member+'|'+scope.sessionKey.toLowerCase();
+          if(!ready&&photo){
+            const queue=pendingPhotos.get(key)??{};
+            pendingPhotos.set(key,queue);
+            const run=()=>{
+              if(pendingPhotos.get(key)!==queue||delivery.abortSignal?.aborted){
+                delivery.recordProcessed('completed',{reason:'photo_superseded'});
+                delivery.markIdle('photo_superseded');
+                return {handled:true,queuedFinal:false,counts:delivery.dispatcher.getQueuedCounts()};
+              }
+              return dispatch(event,delivery,true);
+            };
+            const task=queue.tail?queue.tail.then(run,run):Promise.resolve(run());
+            queue.tail=task;
+            return task.finally(()=>{
+              if(queue.tail===task&&pendingPhotos.get(key)===queue)pendingPhotos.delete(key);
+            });
+          }
           const admission=context.admit(scope,mid);
           if(!admission){
             delivery.recordProcessed('completed',{reason:'family_duplicate'});
             delivery.markIdle('family_duplicate');
             return {handled:true,queuedFinal:false,counts:delivery.dispatcher.getQueuedCounts()};
           }
+          if(!photo)pendingPhotos.delete(key);
           observe(scope,input);
-          const photo=inboundImage(msg);
           log=trace.start(scope,!!photo);
           const image=photo?async prompt=>{
             if(photo.count!==1)throw Error('one photo at a time');

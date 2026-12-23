@@ -41,18 +41,20 @@ export function recognize(data,kind){
   return {order,items,missing,ignored};
 }
 
+export const imageLimit=12;
 export function describe(r){
   const lines=[r.order?'手机订单':'购物小票'];
+  if(r.count)lines.push('合并 '+r.count+' 张订单'+(r.overlap?'，跨图相同食材和数量已去重 '+r.overlap+' 项，请核对是否重复购买。':''));
   for(const x of r.items.slice(0,16))lines.push('· '+x.name+' '+(x.approx?'约':'')+x.amount+x.unit);
   if(r.missing.length)lines.push('数量或单位待核对，暂不计入：'+r.missing.slice(0,8).join('、'));
   if(r.ignored)lines.push('已略过非食材或无法核实的条目。');
   if(!r.items.length)lines.push('未读到可核对的食材规格，未生成草稿。请截取含商品名和净含量的区域，或发文字补充。');
-  else if(r.items.length>6)lines.push('共 '+r.items.length+' 项，每次最多 6 项，请分段截图。未生成草稿。');
+  else if(r.items.length>imageLimit)lines.push('共 '+r.items.length+' 项，每次最多 12 项，请分段截图。未生成草稿。');
   return lines.join('\n');
 }
 
 export function imageCommand(list,mode){
-  if(mode!=='入库'||!list.length||list.length>6)throw Error('invalid list');
+  if(mode!=='入库'||!list.length||list.length>imageLimit)throw Error('invalid list');
   return '库存图片:'+list.map(x=>{
     if(!/^[\p{Script=Han}]{1,24}$/u.test(x.name)||!['克','毫升','个','枚'].includes(x.unit)||
       !(number(x.amount)>0&&x.amount<=100000))throw Error('invalid item');

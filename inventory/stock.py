@@ -301,11 +301,15 @@ class Inventory:
                 s += '，'+label+fmt(a,u)+' → '+fmt(b,u)
         return s
 
-    def preview(self, actor, mid, action, changes, pot=None):
+    def preview(self, actor, mid, action, changes, pot=None, replace_code=None):
         self.pot_free(pot)
         code = secrets.token_hex(4)
         with self.db:
             self.db.execute("UPDATE event SET state='过期',detail='[]' WHERE state='草稿' AND created<=?",(int(time.time())-600,))
+            if replace_code:
+                updated=self.db.execute("""UPDATE event SET state='取消' WHERE actor=? AND code=?
+                                         AND action='图片入库' AND state='草稿'""",(actor,replace_code))
+                check(updated.rowcount==1,'原图片草稿已失效，未合并。请核对库存流水。')
             if changes[0].get('recipe'):
                 self.db.execute("""UPDATE event SET state='取消' WHERE actor=? AND pot=? AND state='草稿'
                                 AND action LIKE '做饭 %'""",(actor,pot))
@@ -510,8 +514,13 @@ class Inventory:
         return '撤销本人上次操作 '+e['action']+'\n'+self.undo(actor,mid,e)
 
     def image_preview(self,actor,mid,body):
+        replace_code=None
+        if body.startswith('合并'):
+            match=re.fullmatch(r'合并([0-9a-f]{8}):(入库.+)',body)
+            check(match,'合并图片格式有误。')
+            replace_code,body=match.groups()
         parts=body.split(';')
-        check(1<=len(parts)<=6,'每次最多六项。')
+        check(1<=len(parts)<=12,'图片最多十二项。')
         mode=body[:2]
         check(mode in ('在途','入库'),'图片仅支持在途或入库。')
         rows=self.api.rows()
@@ -536,7 +545,7 @@ class Inventory:
         note='未纳入草稿：'+'、'.join(skipped)+'\n' if skipped else ''
         if not changes:
             return note+'没有可匹配的库存项，未记账。请核对库存表中的名称和计量单位。'
-        return note+self.preview(actor,mid,'图片'+mode,changes)
+        return note+self.preview(actor,mid,'图片'+mode,changes,replace_code=replace_code)
 
     def batch(self,actor,mid,body):
         parts=body.split(';')

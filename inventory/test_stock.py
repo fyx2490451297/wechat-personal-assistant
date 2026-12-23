@@ -92,6 +92,24 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.api.writes,[])
         self.assertEqual(self.api.data['大米']['qty'],650000)
 
+    def test_replace_order_preview(self):
+        q='库存图片:入库大米10克'
+        code=re.search('草稿 ([0-9a-f]{8})',self.send(q))[1]
+        prefix='库存图片:合并'+code+':'
+        merged=prefix+';'.join(['入库大米10克']*12)
+        with self.assertRaises(Reject):
+            self.send(merged,'family-01')
+        with self.assertRaises(Reject):
+            self.send(merged+';入库鸡蛋1枚')
+        self.assertIn('未记账',self.send(prefix+'入库陌生商品50克'))
+        new=re.search('草稿 ([0-9a-f]{8})',self.send(merged))[1]
+        with self.assertRaises(Reject):
+            self.send(merged)
+        self.assertEqual(self.inv.db.execute('select state from event where code=?',(code,)).fetchone()[0],'取消')
+        self.assertEqual(self.api.writes,[])
+        self.send('确认库存 '+new)
+        self.assertEqual(self.api.data['大米']['qty'],770000)
+
     def test_order_invalid_or_unknown(self):
         for q in ['库存图片:消耗大米2克','库存图片:入库鸡蛋1枚;在途大米100克']:
             with self.assertRaises(Reject):
