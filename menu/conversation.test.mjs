@@ -85,7 +85,13 @@ test('conversation routing and owner-scoped lookups in a disposable home',async 
     assert.match(replies.at(-1),/已取消草稿/);
     // A real dispatch and tool factory, using only this temporary member store.
     assert.equal(await post('今天早上我吃了两个包子','agent-meal'),undefined);
-    const tool=tools.household_draft({...ctx,requesterSenderId:user});
+    // A separately loaded model registry must see the active gateway turn.
+    const native={};
+    const {default:runtime}=await import('./plugin/index.mjs?runtime='+agent);
+    runtime.register({logger:api.logger,on(){},registerTool(f,o){native[o.name]=f;}});
+    assert.deepEqual(Object.keys(native).sort(),['household_draft','household_lookup',
+      'household_read','household_search','household_weather']);
+    const tool=native.household_draft({...ctx,requesterSenderId:user});
     const date=new Date(Date.now()+28800000).toISOString().slice(0,10);
     const args={kind:'记餐',date,slot:'早餐',dish:'包子两个'};
     const answer=(await tool.execute('one',args)).content[0].text;
@@ -109,6 +115,16 @@ test('conversation routing and owner-scoped lookups in a disposable home',async 
       assert.doesNotMatch(own.payload.text,/main/);
       assert.match((await query('household_lookup',args)).payload.text,/没能核实/);
     }
+    // Seven rows exercise recognition without creating a real inventory draft.
+    const produce=agent==='main'?'冬瓜':'南瓜';
+    api.runtime.mediaUnderstanding.describeImageFileWithModel=async()=>({
+      text:JSON.stringify({kind:'order',items:Array.from({length:7},()=>({name:produce,amount:500,unit:'克'}))})
+    });
+    await post('[图片]','order-native',[{kind:'image',path}]);
+    const lookup=native.household_lookup(ctx);
+    const recent=(await lookup.execute('test',{topics:['近期订单']})).content[0].text;
+    assert.ok(recent.includes(produce));
+    assert.ok(!recent.includes(agent==='main'?'南瓜':'冬瓜'));
     for(const RawBody of prompts){
       const msg={Provider:'openclaw-weixin',ChatType:'direct',AccountId:account,SenderId:user,SessionKey:sessionKey,RawBody};
       assert.equal(await run({ctx:msg},{}),undefined,RawBody);

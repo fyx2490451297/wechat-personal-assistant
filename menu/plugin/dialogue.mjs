@@ -43,8 +43,7 @@ export function proposal(a,now=Date.now()){
 }
 
 const key=ctx=>ctx.sessionKey?.toLowerCase();
-export function dialogue(api,authorize=verified,clock=Date.now,onFinal=()=>{}){
-  const turns=new Map();
+export function dialogue(api,authorize=verified,clock=Date.now,onFinal=()=>{},turns=new Map()){
   function open(ctx,flow,input){
     const k=key(ctx);
     for(const [id,t] of turns)if(t.until<=clock())turns.delete(id);

@@ -79,3 +79,21 @@ test('isolated member read paths enforce origin and use local rendering',async()
   await submit(permissions[0],{topics:['库存']},'库存',false);
   assert.deepEqual(calls,permissions);
 });
+
+test('host result diagnostics match only family tools and leave payloads untouched',()=>{
+  let observe,scope;
+  const lines=[];
+  const api={logger:{info:s=>lines.push(s)},registerAgentToolResultMiddleware(fn,opts){observe=fn;scope=opts;}};
+  const d=diagnostics(api);
+  const ctx={agentId:'main',sessionKey:'private'};
+  d.start(ctx,false);
+  const event=Object.freeze({toolName:'household_lookup',isError:true,get result(){throw Error('must not read');}});
+  assert.equal(scope.matcher.length,5);
+  assert.equal(observe(event,ctx),undefined);
+  assert.match(lines[1],/runtime_error/);
+  observe({toolName:'household_weather'},ctx);
+  assert.match(lines[2],/runtime_result/);
+  observe({toolName:'unrelated'},ctx);
+  observe(event,{sessionKey:'other'});
+  assert.equal(lines.length,3);
+});

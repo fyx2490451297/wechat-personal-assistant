@@ -1,8 +1,8 @@
 import {memberQuery} from './member-query.mjs';
 import {diagnostics} from './diagnostics.mjs';
 import {dialogue} from './dialogue.mjs';
-import {conversations} from './conversation.mjs';
-import {propose,receiptFlow} from './actions.mjs';
+import {sessionState} from './session-state.mjs';
+import {propose} from './actions.mjs';
 import {notes} from './notes.mjs';
 import {registerFamily} from './lookup.mjs';
 import {direct} from './routing.mjs';
@@ -100,12 +100,11 @@ export function inboundImage(msg){
 export default {
   id:'family-menu',name:'Family Menu',
   register(api){
-    const receipt=receiptFlow();
-    const begin=conversations();
-    const trace=diagnostics(api);
+    const {receipt,begin,traces,turns}=sessionState;
+    const trace=diagnostics(api,Date.now,traces);
     const registration={factories:trace.factories,memberQuery:memberQuery(api,trace.factories),registerTool:trace.registerTool,config:api.config,logger:api.logger,
       on:(event,fn)=>api.on(event,fn)};
-    const open=dialogue(registration,undefined,undefined,trace.final);
+    const open=dialogue(registration,undefined,Date.now,trace.final,turns);
     registerFamily(registration,query,begin.recent);
     registerWeather(registration);
     registerWeb(registration);

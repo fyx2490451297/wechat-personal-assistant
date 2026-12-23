@@ -2,13 +2,13 @@ import {randomBytes} from 'node:crypto';
 
 const tools=new Set(['household_lookup','household_weather','household_draft','household_search','household_read']);
 const routes=new Set(['text','photo','stock','recipe','meal','menu','web','agent','local','guard']);
-const events=new Set(['inbound','routed','tool_start','tool_ok','tool_error','tool_denied','queued','suppressed','agent_final','failed','model_ok','model_error','available']);
+const events=new Set(['inbound','routed','tool_start','tool_ok','tool_error','tool_denied','queued','suppressed','agent_final','failed','model_ok','model_error','available','runtime_result','runtime_error']);
 const intents=new Set(['库存','菜单','做饭','记餐']);
 const id=ctx=>ctx.sessionKey?.toLowerCase();
 
 // All logged values are generated locally or allowlisted. Never log input, tool arguments or errors.
-export function diagnostics(api,clock=Date.now){
-  const turns=new Map(),factories=new Map();
+export function diagnostics(api,clock=Date.now,turns=new Map()){
+  const factories=new Map();
   const emit=(t,event,label,ms)=>{
     if(!events.has(event))return;
     const entry={trace:t.trace,role:t.role,event,elapsedMs:Math.max(0,clock()-t.start)};
@@ -16,6 +16,12 @@ export function diagnostics(api,clock=Date.now){
     if(Number.isFinite(ms))entry.durationMs=Math.max(0,ms);
     api.logger.info('family.trace '+JSON.stringify(entry));
   };
+  // Observe host-level failures as well as tool execution. Never inspect or alter result content.
+  api.registerAgentToolResultMiddleware?.((event,ctx)=>{
+    const t=turns.get(id(ctx));
+    if(!t||!tools.has(event.toolName)||clock()-t.start>180000)return;
+    emit(t,event.isError?'runtime_error':'runtime_result',event.toolName);
+  },{matcher:[...tools]});
   function start(ctx,photo){
     const k=id(ctx),start=clock();
     for(const [key,t] of turns)if(start-t.start>180000)turns.delete(key);
