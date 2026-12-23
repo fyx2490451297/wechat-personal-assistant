@@ -66,6 +66,7 @@ export function conversations(clock=Date.now,context=createContext(clock)){
           if(pages&&!album&&pages.length<3)d.album={pages,until:Math.min(d.until,clock()+90000)};
         }
         if(d.type==='菜谱'&&drafts.length===1)d.card=card;
+        if(drafts.length===1&&text.length<=4096)d.preview=text;
         state.drafts.push(d);
       }
       if(state.drafts.length!==1)return text+'\n有多份待处理草稿，请按上面的具体指令操作。';
@@ -289,6 +290,7 @@ export function conversations(clock=Date.now,context=createContext(clock)){
       return {text,marker:d.code||'确认记餐',arm(){
         if(!current()||d.until<=clock())return '草稿已失效，请重新预览。';
         if(state.drafts.length!==1)return text+'\n有多份草稿，请按具体指令操作。';
+        if(text.length<=4096)d.preview=text;
         state.active=d;
         return text+'\n可以这样记录吗？回复「可以」或「算了」。';
       }};
@@ -299,7 +301,30 @@ export function conversations(clock=Date.now,context=createContext(clock)){
         return {action,name,amount:Number(n),unit};
       });
     }
-    return {reply:intercept(),current,stage,track,disarm(){
+    // The model selects a category only. Keep codes and original details local.
+    function resume(target){
+      const pending=()=>state.drafts.filter(d=>d.until>clock());
+      const candidates=pending().filter(d=>!target||d.type===target);
+      if(!current()||!candidates.length)return {text:'这段对话中没有对应的有效草稿。'};
+      if(candidates.length>1){
+        const types=[...new Set(candidates.map(d=>d.type))];
+        return {text:types.length>1?'请问要继续哪一项？'+types.join('、'):'有多份同类草稿，请按原消息中的编号操作。'};
+      }
+      const d=candidates[0];
+      if(!d.preview)return {text:'无法重显这份草稿，请核对原消息。'};
+      const marker='【重显'+d.type+'草稿】';
+      return {resume:true,marker,text:marker,arm(){
+        const live=pending();
+        if(!current()||!live.includes(d))return '原草稿已失效，请重新核对。';
+        const seconds=Math.max(1,Math.ceil((d.until-clock())/1000));
+        const original=d.preview.replace(/(?:10|30)\s*分钟内(?=发)/g,'');
+        const body='上次的'+d.type+'草稿，剩余约 '+seconds+' 秒，以服务核验为准。\n'+original;
+        if(live.length!==1)return body+'\n有多份待处理草稿，请使用上方完整指令。';
+        state.active=d;
+        return body+'\n可回复「可以」或「算了」。';
+      }};
+    }
+    return {reply:intercept(),current,stage,track,resume,disarm(){
         if(current()){state.active=null;state.picture=null;state.album=null;}
       },
       stock:async cmd=>{

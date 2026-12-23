@@ -58,10 +58,12 @@ export function createContext(clock=Date.now){
     const pending=(s?.drafts??[]).filter(d=>d.until>now);
     const counts=Object.fromEntries(types.map(t=>[t,pending.filter(d=>d.type===t).length]).filter(([,n])=>n));
     const orders=(s?.orders??[]).filter(o=>o.until>now);
-    const last=s?.lookup?.until>now?s.lookup.topics:[];
+    const history=(s?.queries??[]).filter(q=>q.until>now).map(q=>q.topics);
     return JSON.stringify({
       上海时间:displayTime.format(now),
-      最近查询主题:last,
+      最近查询主题:history.at(-1)??[],
+      最近查询顺序:history,
+      可重显草稿类别:types.filter(type=>pending.filter(d=>d.type===type).length===1&&pending.some(d=>d.type===type&&d.preview)),
       近期订单张数:orders.length,
       待核对草稿数:counts,
       等待补图:!!(s?.album?.until>now||s?.supplement>now||receipts.get(key(ctx))>now)&&!!s,
@@ -72,7 +74,7 @@ export function createContext(clock=Date.now){
     const s=read(ctx),turn=s?.turn;
     return topics=>{
       if(s&&s===read(ctx)&&s.turn===turn&&topics.length)
-        s.lookup={topics:[...new Set(topics)].slice(0,5),until:clock()+10*minute};
+        s.queries=[...(s.queries??[]).slice(-2),{topics:[...new Set(topics)].slice(0,5),until:clock()+10*minute}];
     };
   }
   return {admit,recent,overview,capture,turns,traces,receipts};

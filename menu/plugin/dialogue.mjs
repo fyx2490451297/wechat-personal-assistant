@@ -6,7 +6,8 @@ const actions=['入库','消耗','报损','盘点'];
 const slots=['早餐','午餐','晚餐'];
 const text={type:'string'};
 const properties={
-  kind:{type:'string',enum:['库存','菜单','做饭','记餐']},
+  kind:{type:'string',enum:['库存','菜单','做饭','记餐','继续']},
+  target:{type:'string',enum:['库存','菜单','菜谱','记餐'],description:'仅继续时按需指定原草稿类别'},
   items:{type:'array',minItems:1,maxItems:6,items:{type:'object',additionalProperties:false,
     required:['action','name','amount','unit'],properties:{
       action:{type:'string',enum:actions},name:text,amount:{type:'number'},
@@ -56,7 +57,7 @@ export function dialogue(api,authorize=verified,clock=Date.now,onFinal=()=>{},tu
   const factory=ctx=>{
     const k=key(ctx),bound=turns.get(k);
     return {name:'household_draft',label:'家庭操作草稿',parameters,
-      description:'仅在本人明确要求变更或陈述实际变动时生成一次预览。库存传 items，菜单/记餐传 date、slot、dish，做饭按菜谱扣库存传 dish、people。仅传对应字段。不要猜数量。咨询、建议和假设不调用。不能确认或执行。',
+      description:'用户想回到刚才的操作、重看待确认内容时传 kind=继续，可选 target 指定类别。仅重显已有草稿，不重新生成。仅在本人明确要求变更或陈述实际变动时生成一次新预览。库存传 items，菜单/记餐传 date、slot、dish，做饭按菜谱扣库存传 dish、people。仅传对应字段。不要猜数量。咨询、建议和假设不调用。不能确认或执行。',
       async execute(_id,args,signal){
         if(!authorize(ctx)||ctx.backgroundRun||ctx.memoryFlush||
            ctx.agentAccountId&&ctx.agentAccountId!==k?.split(':')[3]||ctx.inputProvenance?.kind==='internal_system'||
@@ -66,14 +67,20 @@ export function dialogue(api,authorize=verified,clock=Date.now,onFinal=()=>{},tu
         const valid=()=>t&&t===turns.get(k)&&(!bound||bound===t)&&t.agent===ctx.agentId&&
           t.until>clock()&&!signal?.aborted&&t.flow.current();
         if(!valid()||t.used)return result('本轮不可再生成草稿，请用户核对或重新说明。');
+        const resume=args?.kind==='继续';
         let command;
-        try{command=proposal(args,clock());}
+        try{
+          if(resume){
+            if(!exact(args,['kind'])&&!(exact(args,['kind','target'])&&properties.target.enum.includes(args.target)))
+              throw Error('invalid target');
+          }else command=proposal(args,clock());
+        }
         catch{return result('没有生成草稿。请核对所需字段、食材名称、数量、单位或日期。');}
         protect(ctx);
         ctx.assertInvocationCurrent?.();
         t.used=true;
         try{
-          const preview=await t.flow.stage(command,args.kind);
+          const preview=resume?t.flow.resume(args.target):await t.flow.stage(command,args.kind);
           if(!valid())return result('消息已更新，不要确认旧结果。');
           if(!preview?.text)return result('未生成草稿，请核对信息。');
           if(preview.arm){
@@ -116,10 +123,15 @@ export function dialogue(api,authorize=verified,clock=Date.now,onFinal=()=>{},tu
     if(event.payload.text.trim().startsWith('【家庭查询】')&&api.memberQuery)
       return api.memberQuery(event,ctx,t,()=>turns.get(k)===t);
     if(event.payload.text.trim().startsWith('【家庭草稿】'))return renderPlan(event,ctx,k,t);
-    if(!p||!t.flow.current()||t.until<=clock()||ctx.channelId!=='openclaw-weixin')return;
-    if(t.run&&event.runId&&t.run!==event.runId)return;
+    const replay=/^【重显(?:库存|菜单|记餐|菜谱)草稿】$/.test(event.payload.text.trim());
+    if(ctx.channelId!=='openclaw-weixin')return;
+    if(!p||!t.flow.current()||t.until<=clock()||t.run&&event.runId&&t.run!==event.runId){
+      if(replay)return {payload:{...event.payload,text:'本轮无法重显，请重新查看原消息。'}};
+      return;
+    }
     if(!(t.run&&event.runId===t.run)&&!event.payload.text.includes(p.marker))return;
     t.preview=null;
+    if(p.resume)return {payload:{...event.payload,text:p.arm()}};
     const advice=event.payload.text.split('【操作预览】');
     const prefix=advice.length===2&&advice[1].includes(p.marker)?advice[0].trim():'';
     return {payload:{...event.payload,text:(prefix?prefix+'\n\n':'')+p.arm()}};

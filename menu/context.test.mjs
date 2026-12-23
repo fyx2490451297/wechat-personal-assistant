@@ -86,3 +86,17 @@ test('menu shortcut and menu-based meal read the injected menu, without a live b
   assert.equal(await run('/menu'),'豆腐');
   assert.match(await run('记午餐按菜单'),/豆腐/);
 });
+
+test('query history is chronological, bounded and expires per query',()=>{
+  let now=start;
+  const c=createContext(()=>now);
+  for(const topic of ['菜单','库存','近期订单','我的偏好']){
+    c.admit(owner,topic);
+    c.capture(owner)([topic]);
+    now+=minute;
+  }
+  assert.deepEqual(view(c).最近查询顺序,[['库存'],['近期订单'],['我的偏好']]);
+  assert.deepEqual(view(c,other).最近查询顺序,[]);
+  now+=7*minute;
+  assert.deepEqual(view(c).最近查询顺序,[['近期订单'],['我的偏好']]);
+});

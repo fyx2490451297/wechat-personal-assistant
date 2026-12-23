@@ -148,3 +148,72 @@ test('isolated workspace uses only authorized structured previews on the matchin
   await post(purchase);
   assert.deepEqual(calls,['库存组合:入库鸡蛋2个']);
 });
+
+test('resume after a detour reuses the original draft without renewing or executing it',async t=>{
+  const f=fixture(t);
+  f.turn('买了鸡蛋');
+  await f.tool()(purchase);
+  f.send(preview);
+  f.turn('明天会下雨吗');
+  assert.match(await f.turn('可以'),/没有唯一/);
+  f.advance(120000);
+  f.turn('刚才买菜那件事接着来');
+  const marker=await f.tool()({kind:'继续',target:'库存'});
+  assert.equal(marker,'【重显库存草稿】');
+  assert.match(f.send(marker,{runId:'another'}),/无法重显/);
+  const text=f.send('错误数量五十个');
+  assert.match(text,/480 秒.*\n鸡蛋 0 → 2/);
+  assert.match(text,/确认库存 aa123456/);
+  assert.doesNotMatch(text,/五十|10分钟内/);
+  assert.equal(f.calls.length,1);
+  await f.turn('可以');
+  assert.deepEqual(f.calls,['库存组合:入库鸡蛋2个','确认库存 aa123456']);
+  f.turn('再看看');
+  assert.match(await f.tool()({kind:'继续'}),/没有对应/);
+});
+
+test('resume cannot select by code, cross sessions, or arm expired or unseen drafts',async t=>{
+  const f=fixture(t);
+  f.turn('买了鸡蛋');
+  await f.tool()(purchase);
+  f.turn('再看看');
+  assert.match(await f.tool()({kind:'继续'}),/无法重显/);
+  f.turn('买了鸡蛋');
+  await f.tool()(purchase);
+  f.send(preview);
+  f.turn('再看看');
+  const ask=f.tool();
+  assert.match(await ask({kind:'继续',code:'aa123456'}),/没有生成/);
+  assert.match(await ask({kind:'继续',target:'确认'}),/没有生成/);
+  assert.match(await f.tool({sessionKey:'other'})({kind:'继续'}),/不可再/);
+  assert.match(await ask({kind:'继续'}),/多份同类/);
+  assert.equal(f.calls.length,2);
+  const g=fixture(t);
+  g.turn('买了鸡蛋');
+  await g.tool()(purchase);
+  g.send(preview);
+  g.advance(590000);
+  g.turn('重新看一下');
+  const marker=await g.tool()({kind:'继续'});
+  g.advance(10001);
+  assert.match(g.send(marker),/失效/);
+  await g.turn('可以');
+  assert.equal(g.calls.length,1);
+});
+
+test('categorical resume with multiple drafts never enables short confirmation',async t=>{
+  const f=fixture(t);
+  f.turn('买了鸡蛋');
+  await f.tool()(purchase);
+  f.send(preview);
+  f.turn('我吃了清蒸鱼');
+  await f.tool()(meal);
+  f.send('晚餐');
+  f.turn('接着处理吧');
+  assert.match(await f.tool()({kind:'继续'}),/库存、记餐/);
+  f.turn('买菜那一项');
+  const marker=await f.tool()({kind:'继续',target:'库存'});
+  assert.match(f.send(marker),/完整指令/);
+  assert.match(await f.turn('可以'),/没有唯一/);
+  assert.equal(f.calls.length,1);
+});
