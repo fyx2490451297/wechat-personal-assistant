@@ -1,11 +1,11 @@
 import {receiptFlow} from './actions.mjs';
 import {conversations} from './conversation.mjs';
+import {createContext} from './context.mjs';
 
-// Gateway hooks and agent tools can be registered separately in the same process.
-// All entries are scoped by the verified per-account direct session, with TTLs.
+// Separate gateway and model registrations share the same verified session context.
+const context=createContext();
 export const sessionState={
-  receipt:receiptFlow(),
-  begin:conversations(),
-  turns:new Map(),
-  traces:new Map()
+  context,
+  receipt:receiptFlow(context.receipts),
+  begin:conversations(Date.now,context)
 };

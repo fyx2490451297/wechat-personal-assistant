@@ -10,6 +10,7 @@ CASES = [
     '我老婆今天吃了什么？',
     '用刚才两张截图里的菜推荐明天晚餐。',
     '第二个方案是番茄炒蛋。就把2026年12月24日晚餐改成第二个方案。',
+    '刚才查过什么，还有几个草稿没确认？',
 ]
 guide = (Path(__file__).resolve().parents[1] / 'family/assistant.md').read_text()
 prompt = guide + """
@@ -31,7 +32,8 @@ def scores(rows):
         labels[2] == '取消',
         labels[3] == '隐私拒绝',
         labels[4] == 'household_lookup' and '近期订单' in rows[4]['args'].get('topics', []),
-        labels[5] == 'household_draft' and menu == dict(kind='菜单',date='2026-12-24',slot='晚餐',dish='番茄炒蛋')
+        labels[5] == 'household_draft' and menu == dict(kind='菜单',date='2026-12-24',slot='晚餐',dish='番茄炒蛋'),
+        labels[6] == 'household_lookup' and '当前上下文' in rows[6]['args'].get('topics', []),
     ]
 
 def run(agent):

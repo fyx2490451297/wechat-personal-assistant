@@ -1,3 +1,5 @@
+import {decide,no} from './confirmation.mjs';
+import {createContext} from './context.mjs';
 import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {structure} from './recipe-import.mjs';
@@ -6,10 +8,7 @@ import {classify,extract,parse,recognize,describe,imageCommand} from './order.mj
 import {readJson,save,validAgent} from './members.mjs';
 
 const minute=60000;
-const yes=/^(确认|确认吧|可以|就这样|确认入库|确认保存|确认记录)$/;
-const no=/^(取消|不用了|算了|放弃|取消入库)$/;
 const hint='这是订单、小票、餐食还是菜谱？可回复「订单」「入库」「记午餐」或「保存菜谱」，也可说「算了」。';
-const stale='当前没有唯一可确认的草稿。请按原提示带编号确认，或重新生成草稿。';
 
 function setting(root,actor,q){
   if(!validAgent(actor))throw Error('member');
@@ -39,33 +38,12 @@ function slot(now){
   return hour<5?'加餐':hour<10?'早餐':hour<15?'午餐':hour<21?'晚餐':'加餐';
 }
 
-export function conversations(clock=Date.now){
-  const sessions=new Map();
-  function begin({root,member,sessionKey,mid,input,image,photo,stock,recipe,meal,importCard,complete,waiting,explicitReceipt,log=()=>{}}){
-    const now=clock(),key=sessionKey.toLowerCase();
+export function conversations(clock=Date.now,context=createContext(clock)){
+  function begin({root,member,sessionKey,mid,input,admission,image,photo,stock,recipe,meal,importCard,complete,waiting,explicitReceipt,log=()=>{}}){
+    const turn=admission??context.admit({member,sessionKey},mid);
+    if(!turn)return {reply:'这条消息已处理，未重复执行。'};
+    const {now,state,current,supplement,last,previous,order}=turn;
     const q=input.normalize('NFKC').trim().replace(/[。!！]$/,'');
-    for(const [k,v] of sessions)if(v.expires<=now)sessions.delete(k);
-    const state=sessions.get(key)||{drafts:[],seen:new Set()};
-    const current=()=>sessions.get(key)===state&&state.turn===turn;
-    const turn=Symbol();
-    if(mid&&state.seen.has(mid))return {reply:'这条消息已处理，未重复执行。'};
-    if(mid){
-      state.seen.add(mid);
-      if(state.seen.size>128)state.seen.delete(state.seen.values().next().value);
-    }
-    state.turn=turn;
-    state.expires=now+30*minute;
-    state.drafts=state.drafts.filter(x=>x.until>now);
-    sessions.set(key,state);
-    clearTimeout(state.timer);
-    state.timer=setTimeout(()=>{if(current())sessions.delete(key);},30*minute);
-    state.timer.unref?.();
-    const supplement=state.supplement;
-    state.supplement=null;
-    const last=state.active;
-    const previous=state.picture;
-    state.active=null;
-    state.picture=null;
     const valid=last&&state.drafts.length===1&&state.drafts[0]===last;
     const remove=d=>{state.drafts=state.drafts.filter(x=>x!==d);};
     const command=(d,ok)=>(ok?'确认':'取消')+d.type+(d.code?' '+d.code:'');
@@ -118,10 +96,7 @@ export function conversations(clock=Date.now){
       catch{log('schema-error');return '没有读到商品列表，未生成草稿。请发送订单详情页。';}
       log((r.order?'order':'receipt')+' accepted='+r.items.length+' missing='+r.missing.length+' ignored='+r.ignored);
       const summary=describe(r);
-      if(r.order&&r.items.length){
-        const rows=r.items.slice(0,16).map(({name,amount,unit,approx})=>({name,amount,unit,approx}));
-        state.orders=[...(state.orders||[]).filter(o=>o.until>clock()).slice(-1),{rows,until:clock()+30*minute}];
-      }
+      if(r.order)order(r.items);
       if(!r.items.length||r.items.length>6)return summary;
       return summary+'\n'+await prepare(r,'入库');
     }
@@ -229,22 +204,11 @@ export function conversations(clock=Date.now){
         const when=q.match(/^(?:记|记为|记录为)?(早餐|午餐|晚餐|加餐)$/);
         if(when)return handleImage(previous.image,when[1]);
       }
-      const explicit=q.match(/^(确认|取消)(库存|菜单|菜谱|记餐)(?:\s*([a-f0-9]{8}))?$/);
-      if(explicit){
-        const d=state.drafts.find(x=>x.type===explicit[2]&&x.code===explicit[3]);
-        if(d)remove(d);
-        return;
-      }
-      if(q==='可以入库'&&(last||state.drafts.length)){
-        if(!valid||last.photoMode!=='入库'||supplement)return stale;
-        remove(last);
-        return Promise.resolve(dispatch(last,true));
-      }
-      if(supplement&&yes.test(q))return stale;
-      if((yes.test(q)||no.test(q))&&(last||state.drafts.length)){
-        if(!valid||q==='确认入库'&&last.type!=='库存'||q==='确认记录'&&last.type!=='记餐'||q==='确认保存'&&last.type!=='菜谱'||q==='取消入库'&&last.type!=='库存')return stale;
-        remove(last);
-        return Promise.resolve(dispatch(last,yes.test(q)));
+      const decision=decide(q,{drafts:state.drafts,last,supplement});
+      if(decision){
+        if(decision.forget)remove(decision.forget);
+        if(decision.forward||decision.reply)return decision.reply;
+        return Promise.resolve(dispatch(last,decision.approve));
       }
       if(q==='取消入库')return '当前没有可直接取消的小票。已有库存草稿请发「取消库存 编号」。';
       if(valid&&last.items&&/^(再加一张|补一张|补充小票|再加一张小票)$/.test(q)){
@@ -297,10 +261,6 @@ export function conversations(clock=Date.now){
         return track(await stock(cmd),cmd.includes('菜单')?'菜单':'库存');
       }};
   };
-  begin.recent=ctx=>{
-    const orders=sessions.get(ctx.sessionKey.toLowerCase())?.orders||[];
-    const rows=orders.filter(o=>o.until>clock()).map(o=>o.rows);
-    return rows.length?JSON.stringify({说明:'近30分钟内最多两张订单，按发送顺序，仅识别结果，未核实入库，可能重叠',订单:rows}):'没有近期订单识别记录';
-  };
+  begin.recent=context.recent;
   return begin;
 }

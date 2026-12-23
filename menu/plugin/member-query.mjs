@@ -22,6 +22,12 @@ function format(name,data){
     const rows=JSON.parse(data);
     return rows.map(({topic,data,error,truncated})=>{
       if(!data)return topic+' · '+(error||'暂无记录');
+      if(topic==='当前上下文'){
+        const view=JSON.parse(data);
+        const pending=Object.entries(view.待核对草稿数).map(([kind,count])=>kind+count+'份');
+        return ['上海时间 '+view.上海时间,'最近查询：'+(view.最近查询主题.join('、')||'暂无'),
+          '近期订单：'+view.近期订单张数+' 张','待核对草稿：'+(pending.join('、')||'暂无')].join('\n');
+      }
       if(topic==='近期订单'&&data.startsWith('{')){
         const records=JSON.parse(data).订单;
         return '近期订单（仅识别结果，可能重复）\n'+records.map((items,i)=>

@@ -91,16 +91,24 @@ test('conversation routing and owner-scoped lookups in a disposable home',async 
     runtime.register({logger:api.logger,on(){},registerTool(f,o){native[o.name]=f;}});
     assert.deepEqual(Object.keys(native).sort(),['household_draft','household_lookup',
       'household_read','household_search','household_weather']);
+    const beforeDuplicate=replies.length;
+    const duplicate=await post('今天早上我吃了两个包子','agent-meal');
+    assert.equal(duplicate.queuedFinal,false);
+    assert.equal(replies.length,beforeDuplicate);
     const tool=native.household_draft({...ctx,requesterSenderId:user});
     const date=new Date(Date.now()+28800000).toISOString().slice(0,10);
     const args={kind:'记餐',date,slot:'早餐',dish:'包子两个'};
     const answer=(await tool.execute('one',args)).content[0].text;
     assert.match(answer,/早餐.*草稿/);
+    const overview=async()=>JSON.parse(JSON.parse((await native.household_lookup(ctx).execute(
+      'overview',{topics:['当前上下文']})).content[0].text)[0].data);
+    assert.deepEqual((await overview()).待核对草稿数,{记餐:1});
     const payload=outgoing({sessionKey,kind:'final',payload:{text:'建议搭配牛奶。\\n【操作预览】'+answer}},
       {channelId:'openclaw-weixin'}).payload;
     assert.match(payload.text,/建议搭配牛奶/);
     assert.match(payload.text,/可以这样记录吗/);
     await post('算了','agent-cancel');
+    assert.deepEqual((await overview()).待核对草稿数,{});
     assert.match(replies.at(-1),/已取消草稿/);
     if(agent==='family-01'){
       const query=async(name,args,extra={})=>outgoing({sessionKey,kind:'final',payload:{
@@ -124,6 +132,10 @@ test('conversation routing and owner-scoped lookups in a disposable home',async 
     const lookup=native.household_lookup(ctx);
     const recent=(await lookup.execute('test',{topics:['近期订单']})).content[0].text;
     assert.ok(recent.includes(produce));
+    const view=await overview();
+    assert.equal(view.近期订单张数,1);
+    assert.deepEqual(view.最近查询主题,['近期订单']);
+    assert.ok(!JSON.stringify(view).includes(produce));
     assert.ok(!recent.includes(agent==='main'?'南瓜':'冬瓜'));
     for(const RawBody of prompts){
       const msg={Provider:'openclaw-weixin',ChatType:'direct',AccountId:account,SenderId:user,SessionKey:sessionKey,RawBody};

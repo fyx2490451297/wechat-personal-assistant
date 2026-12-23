@@ -17,8 +17,7 @@ const receiptCommand=/^(拍照入库|小票入库|识别入库)$/;
 const instructions='请在 2 分钟内单独发一张小票照片，先遮住个人信息。发「取消入库」或其他文字会结束等待。';
 
 // Only retain a verified session key and a deadline. Consume before async OCR.
-export function receiptFlow(){
-  const pending=new Map();
+export function receiptFlow(pending=new Map()){
   return ({sessionKey,input,photo,mid,busy,now=Date.now()})=>{
     const key=sessionKey.toLowerCase();
     const q=input.normalize('NFKC').trim().replace(/[。!]$/,'');
